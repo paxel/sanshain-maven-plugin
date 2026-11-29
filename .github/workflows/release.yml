@@ -1,4 +1,4 @@
-# Release on tag: `git tag v2.5.1 && git push github v2.5.1` produces everything.
+# Release on tag: `git tag v2.6.0 && git push github v2.6.0` produces everything.
 #
 #   version         - the tag names the version pom.xml carries
 #   gate            - paxel/gates release-gate.yml: no open alert or SonarQube Cloud finding
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The mistake a hand-cut tag makes: tagging v2.5.1 without bumping the POM. Maven
+      # The mistake a hand-cut tag makes: tagging v2.6.0 without bumping the POM. Maven
       # Central publishes what pom.xml says, so the tag would name a version nobody can use.
       - name: Tag matches the POM version
         run: |

@@ -5,7 +5,7 @@
 
     <groupId>io.github.paxel.sanshain</groupId>
     <artifactId>sanshain-maven-plugin</artifactId>
-    <version>2.5.1</version>
+    <version>2.6.0</version>
     <packaging>maven-plugin</packaging>
 
     <name>Sanshain Maven Plugin</name>
@@ -47,7 +47,7 @@
         <project.build.outputTimestamp>2026-11-18T00:00:00Z</project.build.outputTimestamp>
         <maven-plugin-api.version>3.6.3</maven-plugin-api.version>
         <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
-        <errorprone.version>2.52.0</errorprone.version>
+        <errorprone.version>2.53.0</errorprone.version>
     </properties>
 
     <dependencies>
@@ -73,23 +73,23 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.22.4</version>
+            <version>2.23.0</version>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
-            <version>2.22.4</version>
+            <version>2.23.0</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>
-            <version>5.14.4</version>
+            <version>5.14.5</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-engine</artifactId>
-            <version>5.14.4</version>
+            <version>5.14.5</version>
             <scope>test</scope>
         </dependency>
         <!-- Jazzer asks for these two parts of JUnit in an older release; they are named here
@@ -97,13 +97,13 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-params</artifactId>
-            <version>5.14.4</version>
+            <version>5.14.5</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.platform</groupId>
             <artifactId>junit-platform-launcher</artifactId>
-            <version>1.14.4</version>
+            <version>1.14.5</version>
             <scope>test</scope>
         </dependency>
         <!-- The fuzzer behind the @FuzzTest classes: with JAZZER_FUZZ=1 it fuzzes, without it
@@ -117,7 +117,7 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.24.0</version>
+            <version>5.25.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
