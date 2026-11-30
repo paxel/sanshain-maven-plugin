@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -61,7 +62,10 @@ public class SanshainCache {
      * @throws IOException if writing fails
      */
     public void save() throws IOException {
-        Files.createDirectories(cacheFile.getParentFile().toPath());
+        Path directory = cacheFile.toPath().toAbsolutePath().getParent();
+        if (directory != null) {
+            Files.createDirectories(directory);
+        }
         MAPPER.writeValue(cacheFile, state);
     }
 
