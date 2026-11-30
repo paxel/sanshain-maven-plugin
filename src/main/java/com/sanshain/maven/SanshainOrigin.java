@@ -1,14 +1,16 @@
 package com.sanshain.maven;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -24,15 +26,18 @@ import java.util.function.Supplier;
  * on GitHub Actions, GitLab CI and Jenkins, so every pipeline carries them without editing a
  * job. Tickets and the note are human intent and come only from the property or the
  * {@code SANSHAIN_*} variable. Git is read only for the source branch, and only as the last
- * resort ({@code git rev-parse --abbrev-ref HEAD}); the target branch comes from the runner alone.
+ * resort (the repository's {@code HEAD} file); the target branch comes from the runner alone.
  */
 public final class SanshainOrigin {
 
     private static final SanshainOrigin NONE =
             new SanshainOrigin(null, null, Collections.emptyList(), null, null, null);
 
-    /** How long the git fallback may take before the branch is left out. */
-    private static final long GIT_TIMEOUT_SECONDS = 10;
+    /** The line of a {@code .git} file that names the git directory. */
+    private static final String GITDIR_PREFIX = "gitdir:";
+
+    /** A {@code HEAD} that names a branch, rather than a commit. */
+    private static final String HEAD_REF_PREFIX = "ref: refs/heads/";
 
     private final String buildUrl;
     private final String changeUrl;
@@ -107,34 +112,52 @@ public final class SanshainOrigin {
     }
 
     /**
-     * The branch git has checked out in a directory, from {@code git rev-parse --abbrev-ref HEAD}:
-     * the last resort for the source branch. A detached HEAD, a directory outside a repository,
-     * a missing {@code git} or one that does not answer in time give null, without a warning.
+     * The branch git has checked out in a directory, read from {@code HEAD} in the repository's
+     * git directory: the last resort for the source branch. The directory or the closest parent
+     * that holds {@code .git} is the work tree; a {@code .git} file (a linked work tree, a
+     * submodule) names the git directory in its {@code gitdir:} line. No git program runs.
+     * A detached HEAD, a directory outside a repository or an unreadable file give null,
+     * without a warning; so does a repository whose git directory is set only through
+     * {@code GIT_DIR}.
      *
      * @param directory the directory to ask in, the project's
      * @return the branch name, or null
      */
     static String gitHead(File directory) {
         try {
-            Process process = new ProcessBuilder("git", "rev-parse", "--abbrev-ref", "HEAD")
-                    .directory(directory)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-            // The answer is one short line, far below the pipe's buffer: waiting first cannot block.
-            if (!process.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return null;
+            for (Path dir = directory.toPath().toAbsolutePath(); dir != null; dir = dir.getParent()) {
+                Path dotGit = dir.resolve(".git");
+                if (Files.isDirectory(dotGit)) {
+                    return branchIn(dotGit);
+                }
+                if (Files.isRegularFile(dotGit)) {
+                    String line = firstLine(dotGit);
+                    if (line == null || !line.startsWith(GITDIR_PREFIX)) {
+                        return null;
+                    }
+                    return branchIn(dir.resolve(line.substring(GITDIR_PREFIX.length()).trim()));
+                }
             }
-            String output;
-            try (InputStream in = process.getInputStream()) {
-                output = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
-            }
-            return process.exitValue() == 0 && !output.isEmpty() && !output.equals("HEAD") ? output : null;
-        } catch (IOException e) {
             return null;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        } catch (IOException | InvalidPathException e) {
             return null;
+        }
+    }
+
+    /** The branch {@code HEAD} of a git directory names, null for a detached HEAD. */
+    private static String branchIn(Path gitDir) throws IOException {
+        String head = firstLine(gitDir.resolve("HEAD"));
+        if (head == null || !head.startsWith(HEAD_REF_PREFIX)) {
+            return null;
+        }
+        return first(head.substring(HEAD_REF_PREFIX.length()));
+    }
+
+    /** The first line of a file, trimmed; null for an empty file. */
+    private static String firstLine(Path file) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line = reader.readLine();
+            return line == null ? null : line.trim();
         }
     }
 

@@ -125,7 +125,7 @@ public class ProvideMojo extends AbstractMojo {
     /**
      * The git branch this build was built from. Also settable via {@code SANSHAIN_BRANCH};
      * defaults to the runner's variable on GitHub Actions, GitLab CI and Jenkins, and at last to
-     * {@code git rev-parse --abbrev-ref HEAD} in the project directory.
+     * the git {@code HEAD} of the repository the project directory is in.
      */
     @Parameter(property = "sanshain.branch")
     private String branch;

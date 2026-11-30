@@ -46,7 +46,7 @@ _Avoid_: Variable, template, macro
 Where a build came from, sent with a provide: the build URL, the change URL, tickets, a note
 and the git branch with the branch its change targets, from `sanshain.*` properties or
 `SANSHAIN_` variables. The two URLs and the branches are also read from the CI runner's own
-variables; git is asked only for the source branch, as the last resort.
+variables; the repository's git `HEAD` is read only for the source branch, as the last resort.
 _Avoid_: Metadata, build info, provenance (that is the release's attestation)
 
 **Combine**:

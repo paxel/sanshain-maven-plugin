@@ -169,7 +169,7 @@ The following settings can be specified in `sanshain.yaml`, overridden via Maven
 | Change URL (provide only)   | —               | `-Dsanshain.changeUrl`   | `$SANSHAIN_CHANGE_URL`  | the runner's variable (GitHub, GitLab, Jenkins)    |
 | Tickets (provide only)      | —               | `-Dsanshain.tickets`     | `$SANSHAIN_TICKETS`     | — (comma-separated ids)                            |
 | Note (provide only)         | —               | `-Dsanshain.note`        | `$SANSHAIN_NOTE`        | — (one line, at most 200 characters)               |
-| Git branch (provide only)   | —               | `-Dsanshain.branch`      | `$SANSHAIN_BRANCH`      | the runner's variable, then `git rev-parse`        |
+| Git branch (provide only)   | —               | `-Dsanshain.branch`      | `$SANSHAIN_BRANCH`      | the runner's variable, then the git `HEAD`         |
 | Annotation placeholder      | `annotations`   | `-DNAME`                 | `$SANSHAIN_SET_NAME`    | — (entry left out with a warning)                  |
 
 Boolean environment switches (`$SANSHAIN_GA`, `$SANSHAIN_TRUNK`, `$SANSHAIN_BEST_EFFORT`,

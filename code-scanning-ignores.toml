@@ -56,14 +56,3 @@ ignoreUntil = 2027-05-21
 reason = """Scorecard detects fuzzing only through OSS-Fuzz, ClusterFuzzLite and a few \
 property-testing libraries; it knows no Jazzer JUnit test of its own. .github/workflows/fuzz.yml \
 runs StateFuzzTest and the other Jazzer targets with the java stack of paxel/gates."""
-
-# The git fallback for the branch of a provide's origin runs `git` through the build's PATH.
-[[IgnoredAlerts]]
-tool = "SonarQube Cloud"
-rule = "java:S4036"
-path = "src/main/java/com/sanshain/maven/SanshainOrigin.java"
-ignoreUntil = 2027-05-30
-reason = """The plugin runs inside the user's own build, which found mvn and java through the \
-same PATH: whoever can change it already controls the build. A fixed list of directories would \
-miss git on Windows, Homebrew and SDK installs, and the fallback is only asked when neither the \
-property, SANSHAIN_BRANCH nor the runner names the branch."""

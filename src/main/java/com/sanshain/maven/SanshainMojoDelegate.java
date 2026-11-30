@@ -279,8 +279,8 @@ public class SanshainMojoDelegate {
      * Resolves the origin of this build (what the pipeline knows about why it runs), on the
      * same terms as stability and stream: Maven properties first, then {@code SANSHAIN_*}
      * variables, then — for the build and change URL and the branches only — the runner's own
-     * variables, and for the source branch at last {@code git rev-parse --abbrev-ref HEAD} in
-     * the project directory.
+     * variables, and for the source branch at last the git {@code HEAD} of the repository the
+     * project directory is in.
      *
      * @param buildUrl  the {@code sanshain.buildUrl} property, or null
      * @param changeUrl the {@code sanshain.changeUrl} property, or null

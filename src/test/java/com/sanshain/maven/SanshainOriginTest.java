@@ -231,15 +231,53 @@ public class SanshainOriginTest {
     }
 
     @Test
-    public void testGitHeadGivesUpWhenInterrupted(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
-        org.junit.jupiter.api.Assumptions.assumeTrue(gitAvailable(), "git is not installed");
-        Thread.currentThread().interrupt();
-        try {
-            assertNull(SanshainOrigin.gitHead(dir.toFile()));
-            assertTrue(Thread.currentThread().isInterrupted(), "the interrupt is kept");
-        } finally {
-            Thread.interrupted();
-        }
+    public void testGitHeadReadsTheBranchFromAParentDirectory(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Files.createDirectories(dir.resolve(".git"));
+        java.nio.file.Files.writeString(dir.resolve(".git/HEAD"), "ref: refs/heads/release/2.6.0\n");
+        java.nio.file.Path module = java.nio.file.Files.createDirectories(dir.resolve("module/sub"));
+        assertEquals("release/2.6.0", SanshainOrigin.gitHead(module.toFile()));
+    }
+
+    @Test
+    public void testGitHeadFollowsTheGitdirOfALinkedWorkTree(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path gitDir = java.nio.file.Files.createDirectories(dir.resolve("main/.git/worktrees/wt"));
+        java.nio.file.Files.writeString(gitDir.resolve("HEAD"), "ref: refs/heads/feature/users\n");
+        java.nio.file.Path relative = java.nio.file.Files.createDirectories(dir.resolve("wt"));
+        java.nio.file.Files.writeString(relative.resolve(".git"), "gitdir: ../main/.git/worktrees/wt\n");
+        assertEquals("feature/users", SanshainOrigin.gitHead(relative.toFile()), "a relative gitdir");
+
+        java.nio.file.Path absolute = java.nio.file.Files.createDirectories(dir.resolve("wt2"));
+        java.nio.file.Files.writeString(absolute.resolve(".git"), "gitdir: " + gitDir.toAbsolutePath() + "\n");
+        assertEquals("feature/users", SanshainOrigin.gitHead(absolute.toFile()), "an absolute gitdir");
+    }
+
+    @Test
+    public void testGitHeadNamesNoBranchForADetachedOrUnreadableHead(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path repo = java.nio.file.Files.createDirectories(dir.resolve("repo/.git"));
+        java.nio.file.Files.writeString(repo.resolve("HEAD"), "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n");
+        assertNull(SanshainOrigin.gitHead(repo.getParent().toFile()), "a detached HEAD");
+
+        java.nio.file.Files.writeString(repo.resolve("HEAD"), "");
+        assertNull(SanshainOrigin.gitHead(repo.getParent().toFile()), "an empty HEAD");
+
+        java.nio.file.Files.writeString(repo.resolve("HEAD"), "ref: refs/heads/   \n");
+        assertNull(SanshainOrigin.gitHead(repo.getParent().toFile()), "a HEAD without a branch name");
+
+        java.nio.file.Files.delete(repo.resolve("HEAD"));
+        assertNull(SanshainOrigin.gitHead(repo.getParent().toFile()), "no HEAD at all");
+
+        java.nio.file.Path file = java.nio.file.Files.createDirectories(dir.resolve("odd"));
+        java.nio.file.Files.writeString(file.resolve(".git"), "not a gitdir line\n");
+        assertNull(SanshainOrigin.gitHead(file.toFile()), "a .git file without gitdir");
+
+        java.nio.file.Files.writeString(file.resolve(".git"), "");
+        assertNull(SanshainOrigin.gitHead(file.toFile()), "an empty .git file");
+
+        java.nio.file.Files.writeString(file.resolve(".git"), "gitdir: \u0000\n");
+        assertNull(SanshainOrigin.gitHead(file.toFile()), "a gitdir that is no path");
     }
 
     @Test
