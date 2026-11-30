@@ -646,4 +646,13 @@ public class SanshainMojoDelegateTest {
         delegate(log, null, NO_ENV).abort("serviceName is required", false, loadConfig("compression: true\n", NO_ENV));
         Mockito.verify(log).warn("serviceName is required Skipping. Set sanshain.strict=true to fail in this case.");
     }
+
+    @Test
+    public void testOriginAsksGitWhenNothingElseNamesTheBranch() throws Exception {
+        // A directory outside any repository: git names no branch, and nothing else is set.
+        SanshainOrigin origin = delegate(Mockito.mock(Log.class), null, NO_ENV)
+                .resolveOrigin(null, null, null, null, null, tempDir.resolve("no-repository").toFile());
+        assertTrue(origin.isNone(), origin.toString());
+        assertEquals("origin: none", origin.toString());
+    }
 }
