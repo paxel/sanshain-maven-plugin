@@ -94,4 +94,13 @@ public class SanshainCacheTest {
             assertEquals("etag", cache.getRequireEntry("key").etag);
         }
     }
+
+    @Test
+    public void testSaveCreatesAMissingTargetDirectory() throws IOException {
+        File target = new File(tempDir, "module/target");
+        SanshainCache cache = new SanshainCache(target);
+        cache.updateRequireEntry("k", "\"e\"");
+        cache.save();
+        assertEquals("\"e\"", new SanshainCache(target).getRequireEntry("k").etag);
+    }
 }
