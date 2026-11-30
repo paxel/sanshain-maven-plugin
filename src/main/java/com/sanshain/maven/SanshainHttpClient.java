@@ -61,6 +61,13 @@ public class SanshainHttpClient {
     /** Set once the service refused annotations: later calls of this client send none. */
     private boolean annotationsRefused;
 
+    /** The warning for a service that refuses the require-set hash, printed once per client. */
+    static final String REQUIRES_HASH_REFUSED =
+            "Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it";
+
+    /** Set once the service refused the require-set hash: later requires of this client send none. */
+    private boolean requiresHashRefused;
+
     /** Memoized result of the lazy GET /version probe (at most one per client); null if unknown. */
     private boolean serverVersionChecked;
     private String serverVersion;
@@ -167,12 +174,14 @@ public class SanshainHttpClient {
 
         // An older service refuses a field it does not know by name, one field per answer. Each
         // refusal drops that field and repeats the provide: the provide itself must not fail for a
-        // fact the service cannot store. A 2.8 service refuses both, in either order.
+        // fact the service cannot store. A 2.8 service refuses both, in either order; a service
+        // before 2.18.0 refuses the git branches, and only those are dropped.
         boolean sendOrigin = origin != null && !origin.isNone();
+        SanshainOrigin sentOrigin = sendOrigin ? origin : SanshainOrigin.none();
         List<Map<String, String>> sentAnnotations = annotationsToSend(annotations == null ? null : annotations.forProvide());
         while (true) {
             ProvidePayload payload = new ProvidePayload(producerName, normalizeLineEndings(content), stability,
-                    dryRun, contentField, stream, sendOrigin ? origin : SanshainOrigin.none(), sentAnnotations);
+                    dryRun, contentField, stream, sendOrigin ? sentOrigin : SanshainOrigin.none(), sentAnnotations);
             String json;
             try {
                 json = objectMapper.writeValueAsString(payload);
@@ -181,7 +190,11 @@ public class SanshainHttpClient {
             }
             try {
                 return postProvideInternal(baseUrl, path, token, json, compression, versionHint, specFile,
-                        sendOrigin, sentAnnotations != null);
+                        sendOrigin, sendOrigin && sentOrigin.hasGitBranch(), sentAnnotations != null);
+            } catch (GitBranchNotSupported e) {
+                log.warn(GIT_BRANCH_REFUSED);
+                sentOrigin = sentOrigin.withoutGitBranch();
+                sendOrigin = !sentOrigin.isNone();
             } catch (AnnotationsNotSupported e) {
                 refuseAnnotations();
                 sentAnnotations = null;
@@ -205,6 +218,35 @@ public class SanshainHttpClient {
             log.warn(ANNOTATIONS_REFUSED);
         }
         annotationsRefused = true;
+    }
+
+    /** The require-set hash a require sends: none once the service refused it. */
+    private String requiresHashToSend(String requiresHash) {
+        return requiresHashRefused ? null : requiresHash;
+    }
+
+    private void refuseRequiresHash() {
+        if (!requiresHashRefused) {
+            log.warn(REQUIRES_HASH_REFUSED);
+        }
+        requiresHashRefused = true;
+    }
+
+    /**
+     * A refusal naming {@code requires_hash}: the service predates require-set versions (before
+     * 2.18.0) — a 400 for the require query parameter, a 422 for the bundle body field.
+     */
+    static final class RequiresHashNotSupported extends MojoExecutionException {
+        private static final long serialVersionUID = 1L;
+
+        RequiresHashNotSupported(String message) {
+            super(message);
+        }
+    }
+
+    /** Whether a refusal names {@code requires_hash} as the unknown field. */
+    static boolean namesRequiresHashField(String body) {
+        return body != null && body.contains("unknown field `requires_hash`");
     }
 
     /**
@@ -235,6 +277,25 @@ public class SanshainHttpClient {
         OriginNotSupported(String message) {
             super(message);
         }
+    }
+
+    /** The warning for a service that refuses the git branches of the origin. */
+    static final String GIT_BRANCH_REFUSED =
+            "Sanshain Service before 2.18.0 does not take the git branch; providing without it";
+
+    /** A 422 naming a git branch field: the service predates them (before 2.18.0). */
+    static final class GitBranchNotSupported extends MojoExecutionException {
+        private static final long serialVersionUID = 1L;
+
+        GitBranchNotSupported(String message) {
+            super(message);
+        }
+    }
+
+    /** Whether a 422 body names {@code git_branch} or {@code git_target_branch} as unknown. */
+    static boolean namesGitBranchField(String body) {
+        return body != null && (body.contains("unknown field `git_branch`")
+                || body.contains("unknown field `git_target_branch`"));
     }
 
     /** Whether a 422 body names one of the origin fields as unknown. */
@@ -521,7 +582,7 @@ public class SanshainHttpClient {
 
     private ProvideResponse postProvideInternal(String baseUrl, String path, String token, String json,
                             boolean compression, String versionHint, String specFile, boolean originSent,
-                            boolean annotationsSent)
+                            boolean gitBranchSent, boolean annotationsSent)
             throws MojoExecutionException {
         String url = baseUrl + path;
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
@@ -587,6 +648,8 @@ public class SanshainHttpClient {
                         + "non-semver version (" + versionHint + "): " + sanitize(responseBody));
             } else if (status == 422 && annotationsSent && namesAnnotationsField(responseBody)) {
                 throw new AnnotationsNotSupported(sanitize(responseBody));
+            } else if (status == 422 && gitBranchSent && namesGitBranchField(responseBody)) {
+                throw new GitBranchNotSupported(sanitize(responseBody));
             } else if (status == 422 && originSent && namesOriginField(responseBody)) {
                 throw new OriginNotSupported(sanitize(responseBody));
             } else if (status == 422) {
@@ -628,29 +691,39 @@ public class SanshainHttpClient {
      * @param stream       the graph this pin belongs to (trunk, a sanshain-branch, or neither)
      * @param format       the requested format ({@code openapi} for an AsyncAPI require), or null
      * @param annotations  the build's annotations; a require sends the system ones as a query parameter
+     * @param requiresHash the hash of the {@code requires} section, or null to send none
      * @return the require result with content, ETag, and served stability
      * @throws MojoExecutionException if the request fails or the version/endpoint is unknown
      */
     public RequireResult getRequireWithEtag(String baseUrl, String token, String consumerName, String producerName,
                              String version, String path, String method,
                              boolean compression, boolean dryRun, String apiType, String etag,
-                             SanshainStream stream, String format, SanshainAnnotations annotations)
+                             SanshainStream stream, String format, SanshainAnnotations annotations,
+                             String requiresHash)
             throws MojoExecutionException {
+        // An older service refuses one unknown parameter per answer; each refusal drops it and
+        // repeats the require.
         List<Map<String, String>> sent = annotationsToSend(annotations == null ? null : annotations.forSystem());
-        try {
-            return getRequireOnce(baseUrl, token, consumerName, producerName, version, path, method,
-                    compression, dryRun, apiType, etag, stream, format, sent);
-        } catch (AnnotationsNotSupported e) {
-            refuseAnnotations();
-            return getRequireOnce(baseUrl, token, consumerName, producerName, version, path, method,
-                    compression, dryRun, apiType, etag, stream, format, null);
+        String sentHash = requiresHashToSend(requiresHash);
+        while (true) {
+            try {
+                return getRequireOnce(baseUrl, token, consumerName, producerName, version, path, method,
+                        compression, dryRun, apiType, etag, stream, format, sent, sentHash);
+            } catch (AnnotationsNotSupported e) {
+                refuseAnnotations();
+                sent = null;
+            } catch (RequiresHashNotSupported e) {
+                refuseRequiresHash();
+                sentHash = null;
+            }
         }
     }
 
     private RequireResult getRequireOnce(String baseUrl, String token, String consumerName, String producerName,
                              String version, String path, String method,
                              boolean compression, boolean dryRun, String apiType, String etag,
-                             SanshainStream stream, String format, List<Map<String, String>> annotations)
+                             SanshainStream stream, String format, List<Map<String, String>> annotations,
+                             String requiresHash)
             throws MojoExecutionException {
         String annotationsQuery = "";
         if (annotations != null) {
@@ -676,6 +749,7 @@ public class SanshainHttpClient {
                 "&dry_run=" + dryRun
                 + (stream == null ? "" : stream.toQueryParams())
                 + formatQuery(format, "&")
+                + (requiresHash == null ? "" : "&requires_hash=" + urlEncode(requiresHash))
                 + annotationsQuery;
 
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
@@ -718,6 +792,9 @@ public class SanshainHttpClient {
             // Before the format check: the refusal lists `format` among the fields it expects.
             if (status == 400 && annotations != null && namesAnnotationsField(errorBody)) {
                 throw new AnnotationsNotSupported(errorBody);
+            }
+            if (status == 400 && requiresHash != null && namesRequiresHashField(errorBody)) {
+                throw new RequiresHashNotSupported(errorBody);
             }
             failOnFormatUnsupported(format, status, errorBody, baseUrl, token);
             failOnPre2Server(baseUrl, token);
@@ -766,35 +843,43 @@ public class SanshainHttpClient {
      * @param stream       the graph these pins belong to (trunk, a sanshain-branch, or neither)
      * @param format       the requested format ({@code openapi} for an AsyncAPI require), or null
      * @param annotations  the build's annotations; a bundle sends the system ones in its body
+     * @param requiresHash the hash of the {@code requires} section, or null to send none
      * @return the require result with content, ETag, and served stability
      * @throws MojoExecutionException if the request fails or the version/endpoints are unknown
      */
     public RequireResult postRequireBundleWithEtag(String baseUrl, String token, String consumerName, String producerName,
                                     String version, List<SanshainConfig.EndpointConfig> endpoints,
                                     boolean compression, boolean dryRun, String apiType, String etag,
-                                    SanshainStream stream, String format, SanshainAnnotations annotations)
+                                    SanshainStream stream, String format, SanshainAnnotations annotations,
+                                    String requiresHash)
             throws MojoExecutionException {
         List<Map<String, String>> sent = annotationsToSend(annotations == null ? null : annotations.forSystem());
-        try {
-            return postRequireBundleOnce(baseUrl, token, consumerName, producerName, version, endpoints,
-                    compression, dryRun, apiType, etag, stream, format, sent);
-        } catch (AnnotationsNotSupported e) {
-            refuseAnnotations();
-            return postRequireBundleOnce(baseUrl, token, consumerName, producerName, version, endpoints,
-                    compression, dryRun, apiType, etag, stream, format, null);
+        String sentHash = requiresHashToSend(requiresHash);
+        while (true) {
+            try {
+                return postRequireBundleOnce(baseUrl, token, consumerName, producerName, version, endpoints,
+                        compression, dryRun, apiType, etag, stream, format, sent, sentHash);
+            } catch (AnnotationsNotSupported e) {
+                refuseAnnotations();
+                sent = null;
+            } catch (RequiresHashNotSupported e) {
+                refuseRequiresHash();
+                sentHash = null;
+            }
         }
     }
 
     private RequireResult postRequireBundleOnce(String baseUrl, String token, String consumerName, String producerName,
                                     String version, List<SanshainConfig.EndpointConfig> endpoints,
                                     boolean compression, boolean dryRun, String apiType, String etag,
-                                    SanshainStream stream, String format, List<Map<String, String>> annotations)
+                                    SanshainStream stream, String format, List<Map<String, String>> annotations,
+                                    String requiresHash)
             throws MojoExecutionException {
         // The bundle endpoint reads the stream from the body — its handler has no
         // query extractor, so query parameters would be silently dropped and a
         // trunk build would record no trunk pins.
         String json = buildRequireBundleJson(consumerName, producerName, version, endpoints, dryRun, apiType, stream,
-                annotations);
+                annotations, requiresHash);
         String bundleUrl = baseUrl + "/require-bundle" + formatQuery(format, "?");
 
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
@@ -844,6 +929,9 @@ public class SanshainHttpClient {
             String errorBody = sanitize(extractResponseBody(response));
             if (status == 422 && annotations != null && namesAnnotationsField(errorBody)) {
                 throw new AnnotationsNotSupported(errorBody);
+            }
+            if (status == 422 && requiresHash != null && namesRequiresHashField(errorBody)) {
+                throw new RequiresHashNotSupported(errorBody);
             }
             failOnFormatUnsupported(format, status, errorBody, baseUrl, token);
             failOnPre2Server(baseUrl, token);
@@ -1134,7 +1222,8 @@ public class SanshainHttpClient {
     private String buildRequireBundleJson(String consumerName, String producerName, String version,
                                           List<SanshainConfig.EndpointConfig> endpoints,
                                           boolean dryRun, String apiType,
-                                          SanshainStream stream, List<Map<String, String>> annotations)
+                                          SanshainStream stream, List<Map<String, String>> annotations,
+                                          String requiresHash)
             throws MojoExecutionException {
         RequireBundlePayload payload = new RequireBundlePayload();
         payload.consumername = consumerName;
@@ -1156,6 +1245,7 @@ public class SanshainHttpClient {
                 })
                 .collect(java.util.stream.Collectors.toList());
         payload.annotations = annotations;
+        payload.requiresHash = requiresHash;
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
@@ -1180,6 +1270,10 @@ public class SanshainHttpClient {
         // Null when the build has none, so older services never see the field.
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         public List<Map<String, String>> annotations;
+        // Null when the section has none or the service refused it, so older services never see it.
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @JsonProperty("requires_hash")
+        public String requiresHash;
     }
 
     static class RequireBundleEndpoint {

@@ -300,7 +300,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.getRequireWithEtag(baseUrl, null, "client", "service",
-                        "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("is 1.6.2; this client requires Sanshain 2.x — upgrade the server."),
                 ex.getMessage());
     }
@@ -349,7 +349,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(200).withBody("openapi: 3.0.0")));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, "token", "client", "service",
-                "1.2.0", "/api/users", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.2.0", "/api/users", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("openapi: 3.0.0", result.getContent());
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
@@ -368,7 +368,7 @@ public class SanshainHttpClientTest {
         wireMock.stubFor(get(urlPathEqualTo("/require"))
                 .willReturn(aResponse().withStatus(200).withBody("yaml")));
 
-        client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+        client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
                 .withoutHeader("Authorization"));
@@ -382,9 +382,9 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(200).withBody("proto snippet")));
 
         assertEquals("channel yaml", client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "orders.created", "PUB", false, false, "asyncapi", null, SanshainStream.none(), null, SanshainAnnotations.none()).getContent());
+                "1.0.0", "orders.created", "PUB", false, false, "asyncapi", null, SanshainStream.none(), null, SanshainAnnotations.none(), null).getContent());
         assertEquals("proto snippet", client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "inventory.v1.InventoryService", "GetProduct", false, false, "proto", null, SanshainStream.none(), null, SanshainAnnotations.none()).getContent());
+                "1.0.0", "inventory.v1.InventoryService", "GetProduct", false, false, "proto", null, SanshainStream.none(), null, SanshainAnnotations.none(), null).getContent());
     }
 
     @Test
@@ -396,7 +396,7 @@ public class SanshainHttpClientTest {
                         .withBody(compressed)));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "/api", "GET", true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api", "GET", true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("openapi: 3.0.0", result.getContent());
     }
@@ -406,7 +406,7 @@ public class SanshainHttpClientTest {
         wireMock.stubFor(get(urlPathEqualTo("/require"))
                 .willReturn(aResponse().withStatus(200).withBody("yaml")));
 
-        client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+        client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
                 .withHeader("Accept-Encoding", equalTo("gzip")));
@@ -418,7 +418,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(404).withBody("{\"error\":\"unknown version\"}")));
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
-                client.getRequireWithEtag(baseUrl, null, "client", "service", "9.9.9", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                client.getRequireWithEtag(baseUrl, null, "client", "service", "9.9.9", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("service@9.9.9"), ex.getMessage());
         assertTrue(ex.getMessage().contains("fix the 'version' pin"), ex.getMessage());
         assertTrue(ex.getMessage().contains("GET /producers/service/versions"), ex.getMessage());
@@ -430,7 +430,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(410).withBody("{\"error\":\"endpoint absent\"}")));
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
-                client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("deliberately"), "message should distinguish 410 from 404: " + ex.getMessage());
         assertFalse(ex.getMessage().contains("Unexpected response"), "410 must not fall into the generic branch: " + ex.getMessage());
     }
@@ -441,7 +441,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(500)));
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
-                client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("Unexpected response 500"));
     }
 
@@ -451,7 +451,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(200).withBody("yaml")));
 
         client.getRequireWithEtag(baseUrl, null, "my client", "my service",
-                "1.0.0", "/api/v1/users/{id}", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api/v1/users/{id}", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
                 .withQueryParam("consumername", equalTo("my client"))
@@ -466,7 +466,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(304)));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "/api", "GET", false, false, null, "\"sha256:abc\"", SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api", "GET", false, false, null, "\"sha256:abc\"", SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertTrue(result.isNotModified());
         assertNull(result.getContent());
@@ -480,7 +480,7 @@ public class SanshainHttpClientTest {
                         .withBody("openapi: 3.0.0")));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertFalse(result.isNotModified());
         assertEquals("openapi: 3.0.0", result.getContent());
@@ -495,7 +495,7 @@ public class SanshainHttpClientTest {
                         .withBody("openapi: 3.0.0")));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("snapshot", result.getStability());
     }
@@ -515,7 +515,7 @@ public class SanshainHttpClientTest {
         ep2.setPath("/api/v1/users/{id}");
 
         RequireResult result = client.postRequireBundleWithEtag(baseUrl, "token", "client", "service",
-                "1.2.0", List.of(ep1, ep2), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.2.0", List.of(ep1, ep2), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("merged openapi yaml", result.getContent());
         wireMock.verify(postRequestedFor(urlEqualTo("/require-bundle"))
@@ -546,7 +546,7 @@ public class SanshainHttpClientTest {
         ep.setPath("/api");
 
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
-                List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(postRequestedFor(urlEqualTo("/require-bundle"))
                 .withoutHeader("Authorization"));
@@ -562,7 +562,7 @@ public class SanshainHttpClientTest {
         ep.setPath("/api");
 
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
-                List.of(ep), true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                List.of(ep), true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(postRequestedFor(urlEqualTo("/require-bundle"))
                 .withHeader("Content-Encoding", equalTo("gzip"))
@@ -582,7 +582,7 @@ public class SanshainHttpClientTest {
         ep.setPath("/api");
 
         RequireResult result = client.postRequireBundleWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", List.of(ep), true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", List.of(ep), true, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("merged yaml", result.getContent());
     }
@@ -598,7 +598,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
-                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("Bad request"));
         assertTrue(ex.getMessage().contains("Empty endpoints"));
     }
@@ -614,7 +614,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "9.9.9",
-                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("service@9.9.9"), ex.getMessage());
         assertTrue(ex.getMessage().contains("fix the 'version' pin"), ex.getMessage());
     }
@@ -630,7 +630,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
-                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("deliberately"), "message should distinguish 410 from 404: " + ex.getMessage());
         assertFalse(ex.getMessage().contains("Unexpected response"), "410 must not fall into the generic branch: " + ex.getMessage());
     }
@@ -646,7 +646,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
-                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("Unexpected response 500"));
     }
 
@@ -658,7 +658,7 @@ public class SanshainHttpClientTest {
 
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () ->
                 client.postRequireBundleWithEtag("http://localhost:1", null, "client", "service",
-                        "1.0.0", List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                        "1.0.0", List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
         assertTrue(ex.getMessage().contains("Failed to connect"));
     }
 
@@ -673,7 +673,7 @@ public class SanshainHttpClientTest {
         ep.setPath("/api");
 
         RequireResult result = client.postRequireBundleWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", List.of(ep), false, false, null, "\"sha256:bundleHash\"", SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", List.of(ep), false, false, null, "\"sha256:bundleHash\"", SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertTrue(result.isNotModified());
     }
@@ -690,7 +690,7 @@ public class SanshainHttpClientTest {
         ep.setPath("/api");
 
         RequireResult result = client.postRequireBundleWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", List.of(ep), false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertFalse(result.isNotModified());
         assertEquals("merged yaml", result.getContent());
@@ -707,7 +707,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(200).withBody("redirected yaml")));
 
         RequireResult result = client.getRequireWithEtag(baseUrl, null, "client", "service",
-                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
         assertEquals("redirected yaml", result.getContent());
     }
@@ -724,7 +724,7 @@ public class SanshainHttpClientTest {
 
             SanshainHttpClient insecureClient = new SanshainHttpClient(Mockito.mock(Log.class), true);
             RequireResult result = insecureClient.getRequireWithEtag(httpsBaseUrl, null, "client", "service",
-                    "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                    "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
 
             assertEquals("secure yaml", result.getContent());
         } finally {
@@ -741,7 +741,7 @@ public class SanshainHttpClientTest {
         SanshainHttpClient localClient = new SanshainHttpClient(log);
 
         assertThrows(MojoExecutionException.class, () ->
-                localClient.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none()));
+                localClient.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET", false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null));
 
         verify(log, atLeastOnce()).error(contains("NOT happy"));
     }
@@ -797,7 +797,7 @@ public class SanshainHttpClientTest {
                 .willReturn(aResponse().withStatus(200).withBody("paths: {}")));
 
         client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET",
-                false, false, null, null, SanshainStream.trunk(), null, SanshainAnnotations.none());
+                false, false, null, null, SanshainStream.trunk(), null, SanshainAnnotations.none(), null);
 
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
                 .withQueryParam("trunk", equalTo("true")));
@@ -1025,19 +1025,19 @@ public class SanshainHttpClientTest {
         endpoints.add(ep2);
 
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0", endpoints,
-                false, false, null, null, SanshainStream.trunk(), null, SanshainAnnotations.none());
+                false, false, null, null, SanshainStream.trunk(), null, SanshainAnnotations.none(), null);
         wireMock.verify(postRequestedFor(urlPathEqualTo("/require-bundle"))
                 .withRequestBody(matchingJsonPath("$.trunk", equalTo("true"))));
 
         wireMock.resetRequests();
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0", endpoints,
-                false, false, null, null, SanshainStream.tag("R"), null, SanshainAnnotations.none());
+                false, false, null, null, SanshainStream.tag("R"), null, SanshainAnnotations.none(), null);
         wireMock.verify(postRequestedFor(urlPathEqualTo("/require-bundle"))
                 .withRequestBody(matchingJsonPath("$.tag", equalTo("R"))));
 
         wireMock.resetRequests();
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0", endpoints,
-                false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none());
+                false, false, null, null, SanshainStream.none(), null, SanshainAnnotations.none(), null);
         wireMock.verify(postRequestedFor(urlPathEqualTo("/require-bundle"))
                 .withRequestBody(notMatching(".*trunk.*"))
                 .withRequestBody(notMatching(".*tag.*")));
@@ -1092,7 +1092,7 @@ public class SanshainHttpClientTest {
     }
 
     private static SanshainOrigin buildUrlOrigin() {
-        return SanshainOrigin.resolve("https://ci.corp/job/7", null, null, null, java.util.Collections.emptyMap());
+        return SanshainOrigin.resolve("https://ci.corp/job/7", null, null, null, null, java.util.Collections.emptyMap(), () -> null);
     }
 
     private static SanshainConfig.EndpointConfig endpoint(String method, String path) {
@@ -1233,7 +1233,7 @@ public class SanshainHttpClientTest {
         wireMock.stubFor(get(urlPathEqualTo("/require")).willReturn(aResponse().withStatus(200).withBody("snippet")));
 
         client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET",
-                false, false, null, null, SanshainStream.none(), null, ANNOTATIONS);
+                false, false, null, null, SanshainStream.none(), null, ANNOTATIONS, null);
 
         wireMock.verify(getRequestedFor(urlPathEqualTo("/require"))
                 .withQueryParam("annotations", equalToJson(SYSTEM_JSON)));
@@ -1250,7 +1250,7 @@ public class SanshainHttpClientTest {
                 name -> null, java.util.Collections.emptyMap());
 
         client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET",
-                false, false, null, null, SanshainStream.none(), null, versionOnly);
+                false, false, null, null, SanshainStream.none(), null, versionOnly, null);
 
         assertFalse(wireMock.getAllServeEvents().get(0).getRequest().getUrl().contains("annotations"));
     }
@@ -1265,7 +1265,7 @@ public class SanshainHttpClientTest {
         SanshainHttpClient c = annotationClient();
 
         RequireResult result = c.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "orders", "SUB",
-                false, false, "asyncapi", null, SanshainStream.none(), "openapi", ANNOTATIONS);
+                false, false, "asyncapi", null, SanshainStream.none(), "openapi", ANNOTATIONS, null);
 
         assertTrue(result.getContent().startsWith("openapi: 3.0.3"), result.getContent());
         wireMock.verify(2, getRequestedFor(urlPathEqualTo("/require/asyncapi")));
@@ -1278,7 +1278,7 @@ public class SanshainHttpClientTest {
 
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
                 List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
-                SanshainStream.none(), null, ANNOTATIONS);
+                SanshainStream.none(), null, ANNOTATIONS, null);
 
         wireMock.verify(postRequestedFor(urlEqualTo("/require-bundle"))
                 .withRequestBody(matchingJsonPath("$.annotations", equalToJson(SYSTEM_JSON))));
@@ -1289,7 +1289,7 @@ public class SanshainHttpClientTest {
         wireMock.stubFor(post(urlEqualTo("/require-bundle")).willReturn(aResponse().withStatus(200).withBody("yaml")));
         client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
                 List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
-                SanshainStream.none(), null, SanshainAnnotations.none());
+                SanshainStream.none(), null, SanshainAnnotations.none(), null);
         assertFalse(body(0).contains("annotations"), body(0));
     }
 
@@ -1303,7 +1303,7 @@ public class SanshainHttpClientTest {
 
         RequireResult result = c.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
                 List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
-                SanshainStream.none(), null, ANNOTATIONS);
+                SanshainStream.none(), null, ANNOTATIONS, null);
 
         assertEquals("merged", result.getContent());
         wireMock.verify(2, postRequestedFor(urlEqualTo("/require-bundle")));
@@ -1381,5 +1381,164 @@ public class SanshainHttpClientTest {
         for (String version : new String[] {"2.4.0", "v2.13.0-rc1", "3.", "3.0"}) {
             assertFalse(SanshainHttpClient.isOlderThan240(version), version);
         }
+    }
+
+    /** What a 2.17 service answers to a provide carrying the git branch. */
+    private static final String PROVIDE_REFUSES_GIT_BRANCH = "Failed to deserialize the JSON body into the target type: "
+            + "unknown field `git_branch`, expected one of `producername`, `openapi_yaml`, `stability`, `build_url`, "
+            + "`change_url`, `tickets`, `note`, `annotations`, `dry_run`, `trunk`, `tag` at line 1 column 120";
+    private static final String REQUIRE_REFUSES_HASH = "Failed to deserialize query string: unknown field "
+            + "`requires_hash`, expected one of `consumername`, `producername`, `version`, `path`, `method`, `dry_run`, "
+            + "`trunk`, `tag`, `format`, `annotations`";
+    private static final String BUNDLE_REFUSES_HASH = "Failed to deserialize the JSON body into the target type: "
+            + "unknown field `requires_hash`, expected one of `consumername`, `producername`, `version`, `endpoints`, "
+            + "`dry_run`, `api_type`, `trunk`, `tag`, `annotations` at line 1 column 240";
+    private static final String HASH = "9ec074b7c58fcb5bf4dae1e12d285a617adf3310785b31d33ac4e0820afa35ca";
+
+    private static SanshainOrigin branchOrigin(String buildUrl) {
+        java.util.Map<String, String> env = new java.util.HashMap<>();
+        env.put("GITHUB_HEAD_REF", "feature/users");
+        env.put("GITHUB_BASE_REF", "main");
+        return SanshainOrigin.resolve(buildUrl, null, null, null, null, env, () -> null);
+    }
+
+    @Test
+    public void testProvideSendsTheGitBranches() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/provide")).willReturn(aResponse().withStatus(202).withBody(PROVIDE_202_BODY)));
+        provideAnnotated(client, branchOrigin(null));
+
+        wireMock.verify(postRequestedFor(urlEqualTo("/provide"))
+                .withRequestBody(matchingJsonPath("$.git_branch", equalTo("feature/users")))
+                .withRequestBody(matchingJsonPath("$.git_target_branch", equalTo("main"))));
+    }
+
+    @Test
+    public void testServiceRefusingTheGitBranchGetsTheProvideWithTheRestOfTheOrigin() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/provide")).withRequestBody(matchingJsonPath("$.git_branch"))
+                .willReturn(aResponse().withStatus(422).withBody(PROVIDE_REFUSES_GIT_BRANCH)));
+        wireMock.stubFor(post(urlEqualTo("/provide")).withRequestBody(matchingJsonPath("$.git_branch", absent()))
+                .willReturn(aResponse().withStatus(202).withBody(PROVIDE_202_BODY)));
+        SanshainHttpClient c = annotationClient();
+
+        provideAnnotated(c, branchOrigin("https://ci.corp/job/7"));
+
+        wireMock.verify(2, postRequestedFor(urlEqualTo("/provide")));
+        assertTrue(body(1).contains("\"build_url\":\"https://ci.corp/job/7\""), body(1));
+        assertTrue(body(1).contains("annotations"), body(1));
+        assertFalse(body(1).contains("git_"), body(1));
+        verify(annotationLog).warn("Sanshain Service before 2.18.0 does not take the git branch; providing without it");
+        verify(annotationLog, Mockito.never()).warn(contains("2.9.0"));
+    }
+
+    @Test
+    public void testServiceRefusingTheOnlyOriginFieldGetsTheProvideWithoutAnyOrigin() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/provide")).atPriority(1).withRequestBody(matchingJsonPath("$.git_target_branch"))
+                .willReturn(aResponse().withStatus(422).withBody(
+                        "Failed to deserialize the JSON body into the target type: unknown field `git_target_branch`")));
+        wireMock.stubFor(post(urlEqualTo("/provide")).atPriority(2)
+                .willReturn(aResponse().withStatus(202).withBody(PROVIDE_202_BODY)));
+
+        provideAnnotated(annotationClient(), branchOrigin(null));
+
+        wireMock.verify(2, postRequestedFor(urlEqualTo("/provide")));
+        assertFalse(body(1).contains("git_"), body(1));
+    }
+
+    @Test
+    public void testGitBranchMatcherIgnoresFieldsOnlyListedAsExpected() {
+        assertTrue(SanshainHttpClient.namesGitBranchField(PROVIDE_REFUSES_GIT_BRANCH));
+        assertFalse(SanshainHttpClient.namesOriginField(PROVIDE_REFUSES_GIT_BRANCH));
+        assertFalse(SanshainHttpClient.namesGitBranchField(PROVIDE_REFUSES_ORIGIN));
+        assertFalse(SanshainHttpClient.namesGitBranchField(null));
+        assertTrue(SanshainHttpClient.namesRequiresHashField(REQUIRE_REFUSES_HASH));
+        assertFalse(SanshainHttpClient.namesRequiresHashField(REQUIRE_REFUSES_ANNOTATIONS));
+        assertFalse(SanshainHttpClient.namesRequiresHashField(null));
+    }
+
+    @Test
+    public void testRequireSendsTheHashAsQueryParameter() throws MojoExecutionException {
+        wireMock.stubFor(get(urlPathEqualTo("/require")).willReturn(aResponse().withStatus(200).withBody("snippet")));
+
+        client.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET",
+                false, false, null, null, SanshainStream.none(), null, null, HASH);
+
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/require")).withQueryParam("requires_hash", equalTo(HASH)));
+    }
+
+    @Test
+    public void testOldServiceRefusingTheHashGetsTheRequiresWithoutItAndWarnsOnce() throws MojoExecutionException {
+        wireMock.stubFor(get(urlPathEqualTo("/require")).withQueryParam("requires_hash", matching(".+"))
+                .willReturn(aResponse().withStatus(400).withBody(REQUIRE_REFUSES_HASH)));
+        wireMock.stubFor(get(urlPathEqualTo("/require")).withQueryParam("requires_hash", absent())
+                .willReturn(aResponse().withStatus(200).withBody("snippet")));
+        SanshainHttpClient c = annotationClient();
+
+        RequireResult first = c.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/a", "GET",
+                false, false, null, null, SanshainStream.none(), null, null, HASH);
+        c.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/b", "GET",
+                false, false, null, null, SanshainStream.none(), null, null, HASH);
+
+        assertEquals("snippet", first.getContent());
+        // The second require knows the service already: it sends no hash and is not refused.
+        wireMock.verify(3, getRequestedFor(urlPathEqualTo("/require")));
+        verify(annotationLog, Mockito.times(1))
+                .warn("Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it");
+    }
+
+    @Test
+    public void testServiceRefusingAnnotationsThenTheHashGetsTheRequireWithNeither() throws MojoExecutionException {
+        wireMock.stubFor(get(urlPathEqualTo("/require")).atPriority(1).withQueryParam("annotations", matching(".+"))
+                .willReturn(aResponse().withStatus(400).withBody(REQUIRE_REFUSES_ANNOTATIONS)));
+        wireMock.stubFor(get(urlPathEqualTo("/require")).atPriority(2).withQueryParam("requires_hash", matching(".+"))
+                .willReturn(aResponse().withStatus(400).withBody(REQUIRE_REFUSES_HASH)));
+        wireMock.stubFor(get(urlPathEqualTo("/require")).atPriority(3)
+                .willReturn(aResponse().withStatus(200).withBody("snippet")));
+        SanshainHttpClient c = annotationClient();
+
+        c.getRequireWithEtag(baseUrl, null, "client", "service", "1.0.0", "/api", "GET",
+                false, false, null, null, SanshainStream.none(), null, ANNOTATIONS, HASH);
+
+        wireMock.verify(3, getRequestedFor(urlPathEqualTo("/require")));
+        verify(annotationLog).warn("Sanshain Service before 2.13.0 does not take annotations; sending without them");
+        verify(annotationLog).warn("Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it");
+    }
+
+    @Test
+    public void testBundleSendsTheHashInTheBody() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).willReturn(aResponse().withStatus(200).withBody("yaml")));
+
+        client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
+                List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
+                SanshainStream.none(), null, null, HASH);
+
+        wireMock.verify(postRequestedFor(urlEqualTo("/require-bundle"))
+                .withRequestBody(matchingJsonPath("$.requires_hash", equalTo(HASH))));
+    }
+
+    @Test
+    public void testBundleWithoutHashOmitsTheField() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).willReturn(aResponse().withStatus(200).withBody("yaml")));
+        client.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
+                List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
+                SanshainStream.none(), null, null, null);
+        assertFalse(body(0).contains("requires_hash"), body(0));
+    }
+
+    @Test
+    public void testOldServiceRefusingTheHashGetsTheBundleWithoutIt() throws MojoExecutionException {
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).withRequestBody(matchingJsonPath("$.requires_hash"))
+                .willReturn(aResponse().withStatus(422).withBody(BUNDLE_REFUSES_HASH)));
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).withRequestBody(matchingJsonPath("$.requires_hash", absent()))
+                .willReturn(aResponse().withStatus(200).withBody("merged")));
+        SanshainHttpClient c = annotationClient();
+
+        RequireResult result = c.postRequireBundleWithEtag(baseUrl, null, "client", "service", "1.0.0",
+                List.of(endpoint("GET", "/a"), endpoint("GET", "/b")), false, false, null, null,
+                SanshainStream.none(), null, ANNOTATIONS, HASH);
+
+        assertEquals("merged", result.getContent());
+        wireMock.verify(2, postRequestedFor(urlEqualTo("/require-bundle")));
+        assertTrue(body(1).contains("annotations"), body(1));
+        verify(annotationLog).warn("Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it");
     }
 }

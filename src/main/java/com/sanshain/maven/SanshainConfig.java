@@ -11,13 +11,18 @@ import org.apache.maven.plugin.MojoFailureException;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Root configuration object for the Sanshain plugin.
@@ -640,6 +645,68 @@ public class SanshainConfig {
     public void setRequires(List<RequireConfig> requires) { this.requires = requires; }
 
     /**
+     * The hash of the {@code requires} section that every require sends as {@code requires_hash}
+     * (Sanshain Service 2.18.0), computed the same way in every Sanshain client. One line per
+     * endpoint: {@code serviceName}, {@code apiType} as the wire spells it ({@code openapi} when
+     * not set), {@code version}, {@code method} (upper case for openapi, as written otherwise)
+     * and {@code path}, joined by a tab and ended by a newline. The lines are sorted by their
+     * UTF-8 bytes, a repeated line counts once, and the hash is the SHA-256 of the lines in
+     * UTF-8, as 64 lower-case hex digits. {@code outputDirectory} and {@code format} change files,
+     * not the set, and are left out.
+     *
+     * @return the hash, or null when the section has no endpoint
+     */
+    @JsonIgnore
+    public String getRequiresHash() {
+        if (requires == null) {
+            return null;
+        }
+        // UTF-8 byte order equals code point order; Java strings compare by UTF-16 units, which
+        // differs above U+FFFF, so the lines are compared as bytes.
+        Set<byte[]> lines = new TreeSet<>(Arrays::compareUnsigned);
+        for (RequireConfig req : requires) {
+            if (req == null || req.getEndpoints() == null) {
+                continue;
+            }
+            String apiType = req.getCanonicalApiType();
+            for (EndpointConfig endpoint : req.getEndpoints()) {
+                if (endpoint == null) {
+                    continue;
+                }
+                String method = orEmpty(endpoint.getMethod());
+                if (apiType.equals("openapi")) {
+                    method = method.toUpperCase(Locale.ROOT);
+                }
+                String line = orEmpty(req.getServiceName()) + "\t" + apiType + "\t" + orEmpty(req.getVersion())
+                        + "\t" + method + "\t" + orEmpty(endpoint.getPath()) + "\n";
+                lines.add(line.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        if (lines.isEmpty()) {
+            return null;
+        }
+        MessageDigest sha256;
+        try {
+            sha256 = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            // Every Java platform must ship SHA-256.
+            throw new IllegalStateException(e);
+        }
+        for (byte[] line : lines) {
+            sha256.update(line);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : sha256.digest()) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
+    }
+
+    private static String orEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    /**
      * Gets the list of provided service configurations.
      * @return the list of provided service configurations
      */
@@ -828,6 +895,21 @@ public class SanshainConfig {
          * @param apiType the type of API being required
          */
         public void setApiType(String apiType) { this.apiType = apiType; }
+
+        /**
+         * The apiType as the service's contract spells it: lower case, {@code grpc}, which a
+         * provide accepts too, as {@code proto}, and {@code openapi} when not set. The wire, the
+         * output file's extension and the require-set hash only know this spelling.
+         * @return the canonical apiType
+         */
+        @JsonIgnore
+        public String getCanonicalApiType() {
+            if (apiType == null) {
+                return "openapi";
+            }
+            String type = apiType.toLowerCase(Locale.ROOT);
+            return type.equals("grpc") ? "proto" : type;
+        }
 
         /**
          * Gets the exact pinned version ({@code MAJOR.MINOR.PATCH}) to require.

@@ -1,13 +1,20 @@
 package com.sanshain.maven;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * The origin of a build: what the pipeline knows about why this provide runs — where the
- * build ran, the pull or merge request behind it, the tickets it closes and one line of intent.
+ * build ran, the pull or merge request behind it, the tickets it closes, one line of intent and
+ * the git branch it was built from, with the branch its change targets.
  * Sanshain stores it with the version (the latest provide that carries any of it wins; a
  * byte-identical re-provide only fills an empty one) and shows it on the version row, in the
  * diff and the blame.
@@ -16,22 +23,32 @@ import java.util.Map;
  * {@code SANSHAIN_*} environment, and for the build and change URL the runner's own variables
  * on GitHub Actions, GitLab CI and Jenkins, so every pipeline carries them without editing a
  * job. Tickets and the note are human intent and come only from the property or the
- * {@code SANSHAIN_*} variable. Nothing is read from git.
+ * {@code SANSHAIN_*} variable. Git is read only for the source branch, and only as the last
+ * resort ({@code git rev-parse --abbrev-ref HEAD}); the target branch comes from the runner alone.
  */
 public final class SanshainOrigin {
 
-    private static final SanshainOrigin NONE = new SanshainOrigin(null, null, Collections.emptyList(), null);
+    private static final SanshainOrigin NONE =
+            new SanshainOrigin(null, null, Collections.emptyList(), null, null, null);
+
+    /** How long the git fallback may take before the branch is left out. */
+    private static final long GIT_TIMEOUT_SECONDS = 10;
 
     private final String buildUrl;
     private final String changeUrl;
     private final List<String> tickets;
     private final String note;
+    private final String gitBranch;
+    private final String gitTargetBranch;
 
-    private SanshainOrigin(String buildUrl, String changeUrl, List<String> tickets, String note) {
+    private SanshainOrigin(String buildUrl, String changeUrl, List<String> tickets, String note,
+                           String gitBranch, String gitTargetBranch) {
         this.buildUrl = buildUrl;
         this.changeUrl = changeUrl;
         this.tickets = Collections.unmodifiableList(new ArrayList<>(tickets));
         this.note = note;
+        this.gitBranch = gitBranch;
+        this.gitTargetBranch = gitTargetBranch;
     }
 
     /** An origin that says nothing. */
@@ -46,15 +63,23 @@ public final class SanshainOrigin {
      * @param changeUrl the {@code sanshain.changeUrl} property, or null
      * @param tickets   the {@code sanshain.tickets} property (comma-separated), or null
      * @param note      the {@code sanshain.note} property, or null
+     * @param branch    the {@code sanshain.branch} property, or null
      * @param env       the environment variables of the build
+     * @param gitHead   the branch git has checked out, asked only when nothing else names one
      * @return the resolved origin, {@link #none()} when nothing is known
      */
     public static SanshainOrigin resolve(String buildUrl, String changeUrl, String tickets, String note,
-                                         Map<String, String> env) {
+                                         String branch, Map<String, String> env, Supplier<String> gitHead) {
         String resolvedBuild = first(buildUrl, env.get("SANSHAIN_BUILD_URL"), runnerBuildUrl(env));
         String resolvedChange = first(changeUrl, env.get("SANSHAIN_CHANGE_URL"), runnerChangeUrl(env));
         String resolvedTickets = first(tickets, env.get("SANSHAIN_TICKETS"));
         String resolvedNote = first(note, env.get("SANSHAIN_NOTE"));
+        String resolvedBranch = first(branch, env.get("SANSHAIN_BRANCH"), runnerBranch(env));
+        if (resolvedBranch == null) {
+            resolvedBranch = first(gitHead.get());
+        }
+        String resolvedTarget = first(env.get("GITHUB_BASE_REF"), env.get("CI_MERGE_REQUEST_TARGET_BRANCH_NAME"),
+                env.get("CHANGE_TARGET"));
         List<String> ids = new ArrayList<>();
         if (resolvedTickets != null) {
             for (String raw : resolvedTickets.split(",", -1)) {
@@ -64,10 +89,53 @@ public final class SanshainOrigin {
                 }
             }
         }
-        if (resolvedBuild == null && resolvedChange == null && ids.isEmpty() && resolvedNote == null) {
-            return NONE;
+        SanshainOrigin origin = new SanshainOrigin(resolvedBuild, resolvedChange, ids, resolvedNote,
+                resolvedBranch, resolvedTarget);
+        return origin.isNone() ? NONE : origin;
+    }
+
+    /**
+     * The source branch the runner names: on GitHub Actions {@code GITHUB_HEAD_REF} for a pull
+     * request, else {@code GITHUB_REF_NAME}; on GitLab CI the merge request's
+     * {@code CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}, else {@code CI_COMMIT_REF_NAME}; on Jenkins
+     * {@code CHANGE_BRANCH}, else {@code BRANCH_NAME}. Null elsewhere.
+     */
+    static String runnerBranch(Map<String, String> env) {
+        return first(env.get("GITHUB_HEAD_REF"), env.get("GITHUB_REF_NAME"),
+                env.get("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"), env.get("CI_COMMIT_REF_NAME"),
+                env.get("CHANGE_BRANCH"), env.get("BRANCH_NAME"));
+    }
+
+    /**
+     * The branch git has checked out in a directory, from {@code git rev-parse --abbrev-ref HEAD}:
+     * the last resort for the source branch. A detached HEAD, a directory outside a repository,
+     * a missing {@code git} or one that does not answer in time give null, without a warning.
+     *
+     * @param directory the directory to ask in, the project's
+     * @return the branch name, or null
+     */
+    static String gitHead(File directory) {
+        try {
+            Process process = new ProcessBuilder("git", "rev-parse", "--abbrev-ref", "HEAD")
+                    .directory(directory)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            // The answer is one short line, far below the pipe's buffer: waiting first cannot block.
+            if (!process.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
+            String output;
+            try (InputStream in = process.getInputStream()) {
+                output = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+            }
+            return process.exitValue() == 0 && !output.isEmpty() && !output.equals("HEAD") ? output : null;
+        } catch (IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
         }
-        return new SanshainOrigin(resolvedBuild, resolvedChange, ids, resolvedNote);
     }
 
     /** The first value that is neither null nor blank, trimmed; null when there is none. */
@@ -125,7 +193,23 @@ public final class SanshainOrigin {
 
     /** Whether this origin says nothing at all. */
     public boolean isNone() {
-        return buildUrl == null && changeUrl == null && tickets.isEmpty() && note == null;
+        return buildUrl == null && changeUrl == null && tickets.isEmpty() && note == null
+                && !hasGitBranch();
+    }
+
+    /** Whether this origin names a source or a target branch. */
+    public boolean hasGitBranch() {
+        return gitBranch != null || gitTargetBranch != null;
+    }
+
+    /**
+     * This origin without the branches, for a service before 2.18.0 that refuses them.
+     *
+     * @return the origin with the other fields only, {@link #none()} when nothing is left
+     */
+    public SanshainOrigin withoutGitBranch() {
+        SanshainOrigin origin = new SanshainOrigin(buildUrl, changeUrl, tickets, note, null, null);
+        return origin.isNone() ? NONE : origin;
     }
 
     public String getBuildUrl() {
@@ -142,6 +226,14 @@ public final class SanshainOrigin {
 
     public String getNote() {
         return note;
+    }
+
+    public String getGitBranch() {
+        return gitBranch;
+    }
+
+    public String getGitTargetBranch() {
+        return gitTargetBranch;
     }
 
     /**
@@ -164,6 +256,12 @@ public final class SanshainOrigin {
         if (note != null) {
             payload.put("note", note);
         }
+        if (gitBranch != null) {
+            payload.put("git_branch", gitBranch);
+        }
+        if (gitTargetBranch != null) {
+            payload.put("git_target_branch", gitTargetBranch);
+        }
     }
 
     @Override
@@ -171,6 +269,7 @@ public final class SanshainOrigin {
         if (isNone()) {
             return "origin: none";
         }
-        return "origin: build=" + buildUrl + ", change=" + changeUrl + ", tickets=" + tickets + ", note=" + note;
+        return "origin: build=" + buildUrl + ", change=" + changeUrl + ", tickets=" + tickets + ", note=" + note
+                + ", branch=" + gitBranch + ", target=" + gitTargetBranch;
     }
 }

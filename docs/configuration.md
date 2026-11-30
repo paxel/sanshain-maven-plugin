@@ -169,6 +169,7 @@ The following settings can be specified in `sanshain.yaml`, overridden via Maven
 | Change URL (provide only)   | —               | `-Dsanshain.changeUrl`   | `$SANSHAIN_CHANGE_URL`  | the runner's variable (GitHub, GitLab, Jenkins)    |
 | Tickets (provide only)      | —               | `-Dsanshain.tickets`     | `$SANSHAIN_TICKETS`     | — (comma-separated ids)                            |
 | Note (provide only)         | —               | `-Dsanshain.note`        | `$SANSHAIN_NOTE`        | — (one line, at most 200 characters)               |
+| Git branch (provide only)   | —               | `-Dsanshain.branch`      | `$SANSHAIN_BRANCH`      | the runner's variable, then `git rev-parse`        |
 | Annotation placeholder      | `annotations`   | `-DNAME`                 | `$SANSHAIN_SET_NAME`    | — (entry left out with a warning)                  |
 
 Boolean environment switches (`$SANSHAIN_GA`, `$SANSHAIN_TRUNK`, `$SANSHAIN_BEST_EFFORT`,
@@ -215,6 +216,16 @@ OpenAPI document instead of AsyncAPI (needs Sanshain Service 2.4.0 or later). It
 combination; any other `apiType` or value fails before any call. The output file name is unchanged, so
 to get both formats list the entry twice with different `outputDirectory`s. See the
 [Maven client page](https://paxel.github.io/sanshain-service/developer/clients/maven.html#openapi-generator) for the consumer pom example.
+
+## `requires`: the require-set hash
+
+Every require and require bundle sends `requires_hash`, a SHA-256 over the `requires` section
+(Sanshain Service 2.18.0): one line per endpoint of `serviceName`, `apiType` (lower case, `grpc` as
+`proto`, `openapi` when not set), `version`, `method` (upper case for openapi) and `path`, sorted,
+a repeated line once. `outputDirectory` and `format` do not count. Sanshain numbers each new hash
+of the Consumer, so the number changes exactly when a pin or an endpoint changes. A service before
+2.18.0 refuses it; the plugin then repeats the call without it and warns once:
+`Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it`.
 
 ## Goal: `require` Parameters
 
