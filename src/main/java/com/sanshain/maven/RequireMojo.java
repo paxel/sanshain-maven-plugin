@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -101,6 +100,9 @@ public class RequireMojo extends AbstractMojo {
     /** Resolved once in {@link #execute()}; every require of this run sends the system ones. */
     private SanshainAnnotations annotations;
 
+    /** Computed once in {@link #execute()}; every require of this run sends it. */
+    private String requiresHash;
+
     private void initDefaults() {
         if (baseDir == null) {
             baseDir = new File(".");
@@ -144,6 +146,7 @@ public class RequireMojo extends AbstractMojo {
         boolean resolvedInsecure = delegate.resolveInsecure(insecure, config);
         stream = delegate.resolveStream(trunk, tag);
         annotations = delegate.resolveAnnotations(config, userProperties);
+        requiresHash = config.getRequiresHash();
 
         if (resolvedToken == null) {
             getLog().warn("No authentication token configured. Requests will be unauthenticated.");
@@ -182,11 +185,12 @@ public class RequireMojo extends AbstractMojo {
         getLog().debug("Resolved token: " + (tok != null ? "[set]" : "[not set]"));
         getLog().debug("Resolved stream: " + stream);
         getLog().debug("Resolved " + annotations);
+        getLog().debug("Requires hash: " + requiresHash);
     }
 
     private void processRequire(SanshainConfig.RequireConfig req, SanshainConfig config, SanshainHttpClient client, SanshainCache cache, String url, String token, String serviceName, boolean compression, boolean bestEffort, SanshainMojoDelegate delegate) throws MojoExecutionException, MojoFailureException {
         String reqServiceName = req.getServiceName();
-        String apiType = canonicalApiType(req.getApiType());
+        String apiType = req.getCanonicalApiType();
         String version = req.getVersion();
 
         File outputDirectory = resolveOutputDirectory(req, config);
@@ -206,19 +210,6 @@ public class RequireMojo extends AbstractMojo {
         } catch (IOException | MojoExecutionException | MojoFailureException | RuntimeException e) {
             delegate.handleException(e, bestEffort);
         }
-    }
-
-    /**
-     * The require's apiType as the service's contract spells it: lower case, and {@code grpc},
-     * which a provide accepts too, as {@code proto}. The wire and the output file's extension
-     * only know {@code proto}.
-     */
-    private static String canonicalApiType(String apiType) {
-        if (apiType == null) {
-            return null;
-        }
-        String type = apiType.toLowerCase(Locale.ROOT);
-        return type.equals("grpc") ? "proto" : type;
     }
 
     private File resolveOutputDirectory(SanshainConfig.RequireConfig req, SanshainConfig config) {
@@ -245,7 +236,7 @@ public class RequireMojo extends AbstractMojo {
 
         RequireResult result = delegate.checked(client, () -> client.postRequireBundleWithEtag(url, token, serviceName,
                 reqServiceName, version, req.getEndpoints(), compression, dryRun, apiType, cachedEtag, stream, req.getFormat(),
-                annotations));
+                annotations, requiresHash));
 
         if (result.isNotModified()) {
             getLog().info("⏭ " + reqServiceName + " spec unchanged (304), skipping code generation.");
@@ -275,7 +266,7 @@ public class RequireMojo extends AbstractMojo {
 
         RequireResult result = delegate.checked(client, () -> client.getRequireWithEtag(url, token, serviceName,
                 reqServiceName, version, path, method, compression, dryRun, apiType, cachedEtag, stream, req.getFormat(),
-                annotations));
+                annotations, requiresHash));
 
         if (result.isNotModified()) {
             getLog().info("⏭ " + reqServiceName + " spec unchanged (304), skipping code generation.");

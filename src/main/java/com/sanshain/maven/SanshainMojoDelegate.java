@@ -278,16 +278,22 @@ public class SanshainMojoDelegate {
     /**
      * Resolves the origin of this build (what the pipeline knows about why it runs), on the
      * same terms as stability and stream: Maven properties first, then {@code SANSHAIN_*}
-     * variables, then — for the build and change URL only — the runner's own variables.
+     * variables, then — for the build and change URL and the branches only — the runner's own
+     * variables, and for the source branch at last the git {@code HEAD} of the repository the
+     * project directory is in.
      *
      * @param buildUrl  the {@code sanshain.buildUrl} property, or null
      * @param changeUrl the {@code sanshain.changeUrl} property, or null
      * @param tickets   the {@code sanshain.tickets} property, or null
      * @param note      the {@code sanshain.note} property, or null
+     * @param branch    the {@code sanshain.branch} property, or null
+     * @param baseDir   the project directory, where git is asked for the branch
      * @return the resolved origin
      */
-    public SanshainOrigin resolveOrigin(String buildUrl, String changeUrl, String tickets, String note) {
-        return SanshainOrigin.resolve(buildUrl, changeUrl, tickets, note, environmentVariables);
+    public SanshainOrigin resolveOrigin(String buildUrl, String changeUrl, String tickets, String note,
+                                        String branch, File baseDir) {
+        return SanshainOrigin.resolve(buildUrl, changeUrl, tickets, note, branch, environmentVariables,
+                () -> SanshainOrigin.gitHead(baseDir));
     }
 
     /**

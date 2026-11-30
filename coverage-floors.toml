@@ -6,4 +6,4 @@
 [[parts]]
 name = "java"
 lcov = "coverage/java.lcov"
-floor = 91.94
+floor = 92.32

@@ -101,6 +101,29 @@ public class RequireMojoTest {
     }
 
     @Test
+    public void testEveryRequireSendsTheHashOfTheRequiresSection() throws Exception {
+        String yaml = "sanshainUrl: " + baseUrl + "\n" +
+                "serviceName: test-client\n" +
+                "requires:\n" +
+                "  - serviceName: orders\n" +
+                "    version: 2.5.0\n" +
+                "    outputDirectory: output\n" +
+                "    endpoints: [{ method: GET, path: /orders }]\n" +
+                "  - serviceName: billing\n" +
+                "    version: 1.0.0\n" +
+                "    outputDirectory: output\n" +
+                "    endpoints: [{ method: POST, path: /invoices }]\n";
+
+        wireMock.stubFor(get(urlPathEqualTo("/require"))
+                .willReturn(aResponse().withStatus(200).withBody("openapi: 3.0.0")));
+
+        createMojo(yaml).execute();
+
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo("/require")).withQueryParam("requires_hash",
+                equalTo("9ec074b7c58fcb5bf4dae1e12d285a617adf3310785b31d33ac4e0820afa35ca")));
+    }
+
+    @Test
     public void testRequireSendsNoBranchEraParams() throws Exception {
         String yaml = "sanshainUrl: " + baseUrl + "\n" +
                 "serviceName: test-client\n" +

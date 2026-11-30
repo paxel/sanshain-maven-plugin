@@ -545,4 +545,94 @@ public class SanshainConfigTest {
             assertTrue(e.getMessage().startsWith("Failed to load configuration from "), e.getMessage());
         }
     }
+
+    private static final String VECTOR_HASH = "9ec074b7c58fcb5bf4dae1e12d285a617adf3310785b31d33ac4e0820afa35ca";
+
+    private String hash(String requires) throws IOException, MojoExecutionException {
+        return load("serviceName: shop\nrequires:\n" + requires).getRequiresHash();
+    }
+
+    @Test
+    public void testRequiresHashMatchesTheSharedTestVector() throws Exception {
+        assertEquals(VECTOR_HASH, hash(
+                "  - serviceName: orders\n    version: 2.5.0\n    endpoints: [{ method: GET, path: /orders }]\n"
+                + "  - serviceName: billing\n    version: 1.0.0\n    endpoints: [{ method: POST, path: /invoices }]\n"));
+    }
+
+    @Test
+    public void testRequiresHashIgnoresOrderOutputFormatRepeatsAndApiTypeSpelling() throws Exception {
+        assertEquals(VECTOR_HASH, hash(
+                "  - serviceName: billing\n    apiType: OpenAPI\n    version: 1.0.0\n    outputDirectory: gen\n"
+                + "    endpoints: [{ method: post, path: /invoices }, { method: POST, path: /invoices }]\n"
+                + "  - serviceName: orders\n    apiType: openapi\n    version: 2.5.0\n"
+                + "    endpoints: [{ method: get, path: /orders }]\n"));
+    }
+
+    @Test
+    public void testRequiresHashChangesWithAPinOrAnEndpoint() throws Exception {
+        String base = "  - serviceName: orders\n    version: 2.5.0\n    endpoints: [{ method: GET, path: /orders }]\n";
+        String pin = "  - serviceName: orders\n    version: 2.6.0\n    endpoints: [{ method: GET, path: /orders }]\n";
+        String endpoint = "  - serviceName: orders\n    version: 2.5.0\n    endpoints: [{ method: GET, path: /order }]\n";
+        assertNotEquals(hash(base), hash(pin));
+        assertNotEquals(hash(base), hash(endpoint));
+        assertTrue(hash(base).matches("[0-9a-f]{64}"), hash(base));
+    }
+
+    @Test
+    public void testRequiresHashSpellsGrpcAsProtoAndKeepsTheMethodOfOtherTypes() throws Exception {
+        String grpc = "  - serviceName: pay\n    apiType: grpc\n    version: 1.0.0\n"
+                + "    endpoints: [{ method: Charge, path: pay.v1.Payments }]\n";
+        String proto = "  - serviceName: pay\n    apiType: proto\n    version: 1.0.0\n"
+                + "    endpoints: [{ method: Charge, path: pay.v1.Payments }]\n";
+        String upper = "  - serviceName: pay\n    apiType: proto\n    version: 1.0.0\n"
+                + "    endpoints: [{ method: CHARGE, path: pay.v1.Payments }]\n";
+        assertEquals(hash(grpc), hash(proto));
+        assertNotEquals(hash(proto), hash(upper));
+    }
+
+    @Test
+    public void testRequiresHashComparesLinesAsUtf8Bytes() throws Exception {
+        // U+FF5E sorts after U+1F600 by UTF-16 units but before it by UTF-8 bytes; the hash is the
+        // one of the byte order either way the entries are written.
+        String a = "  - serviceName: \"\uFF5E\"\n    version: 1.0.0\n    endpoints: [{ method: GET, path: /a }]\n";
+        String b = "  - serviceName: \"\uD83D\uDE00\"\n    version: 1.0.0\n    endpoints: [{ method: GET, path: /a }]\n";
+        assertEquals(hash(a + b), hash(b + a));
+        String lines = "\uFF5E\topenapi\t1.0.0\tGET\t/a\n\uD83D\uDE00\topenapi\t1.0.0\tGET\t/a\n";
+        assertEquals(sha256(lines), hash(b + a));
+    }
+
+    private static String sha256(String text) throws java.security.NoSuchAlgorithmException {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : digest) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
+    }
+
+    @Test
+    public void testRequiresHashSkipsEmptyEntries() {
+        SanshainConfig.EndpointConfig endpoint = new SanshainConfig.EndpointConfig();
+        endpoint.setMethod("GET");
+        endpoint.setPath("/orders");
+        SanshainConfig.RequireConfig orders = new SanshainConfig.RequireConfig();
+        orders.setServiceName("orders");
+        orders.setVersion("2.5.0");
+        orders.setEndpoints(java.util.Arrays.asList(null, endpoint));
+        SanshainConfig.RequireConfig empty = new SanshainConfig.RequireConfig();
+        SanshainConfig config = new SanshainConfig();
+        config.setRequires(java.util.Arrays.asList(null, empty, orders));
+        String withEmptyEntries = config.getRequiresHash();
+
+        orders.setEndpoints(java.util.Collections.singletonList(endpoint));
+        config.setRequires(java.util.Collections.singletonList(orders));
+        assertEquals(config.getRequiresHash(), withEmptyEntries);
+    }
+
+    @Test
+    public void testRequiresHashIsNullWithoutEndpoints() throws Exception {
+        assertNull(load("serviceName: shop\n").getRequiresHash());
+        assertNull(hash("  - serviceName: orders\n    version: 2.5.0\n"));
+    }
 }

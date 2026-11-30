@@ -90,7 +90,9 @@ floor for every user.
   trust-all `TrustManager` of the insecure switch stays inside `SanshainHttpClient` and is
   built only when the switch is on.
 - No utility classes: a function belongs to the domain object or the Mojo it serves.
-- The plugin reads nothing from git; a build declares trunk or a tag itself.
+- The plugin reads git only for the branch name of a provide's origin, as the last resort,
+  from the repository's `HEAD` file; it never starts a git process. A build declares trunk
+  or a tag itself.
 - Plugin 2.x speaks the contract of Sanshain Service 2.x only. Branches, long polling,
   `force` and `base_version` went with 1.x and are not brought back; `sanshain.yaml` fields
   of 1.x are refused by name before any call.

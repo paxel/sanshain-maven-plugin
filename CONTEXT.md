@@ -43,9 +43,10 @@ unfilled placeholder is left out with a warning of the client.
 _Avoid_: Variable, template, macro
 
 **Origin**:
-Where a build came from, sent with a provide: the build URL, the change URL, tickets and a
-note, from `sanshain.*` properties or `SANSHAIN_` variables. The two URLs are also read from
-the CI runner's own variables; nothing is read from git.
+Where a build came from, sent with a provide: the build URL, the change URL, tickets, a note
+and the git branch with the branch its change targets, from `sanshain.*` properties or
+`SANSHAIN_` variables. The two URLs and the branches are also read from the CI runner's own
+variables; the repository's git `HEAD` is read only for the source branch, as the last resort.
 _Avoid_: Metadata, build info, provenance (that is the release's attestation)
 
 **Combine**:

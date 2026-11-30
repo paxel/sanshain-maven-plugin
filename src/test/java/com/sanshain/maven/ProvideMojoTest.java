@@ -1090,6 +1090,17 @@ public class ProvideMojoTest {
     }
 
     @Test
+    public void testBranchPropertyTravelsOnTheProvide() throws Exception {
+        wireMock.stubFor(post(urlEqualTo("/provide")).willReturn(aResponse().withStatus(202)));
+        ProvideMojo mojo = createMojo(PROVIDE_YAML, SPEC);
+        setField(mojo, "branch", "feature/users");
+        mojo.execute();
+
+        wireMock.verify(postRequestedFor(urlEqualTo("/provide"))
+                .withRequestBody(matchingJsonPath("$.git_branch", equalTo("feature/users"))));
+    }
+
+    @Test
     public void testAnOldServerRefusingTheOriginGetsTheProvideWithoutIt() throws Exception {
         wireMock.stubFor(post(urlEqualTo("/provide"))
                 .withRequestBody(matchingJsonPath("$.note"))

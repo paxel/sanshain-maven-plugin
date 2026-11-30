@@ -123,6 +123,14 @@ public class ProvideMojo extends AbstractMojo {
     private String note;
 
     /**
+     * The git branch this build was built from. Also settable via {@code SANSHAIN_BRANCH};
+     * defaults to the runner's variable on GitHub Actions, GitLab CI and Jenkins, and at last to
+     * the git {@code HEAD} of the repository the project directory is in.
+     */
+    @Parameter(property = "sanshain.branch")
+    private String branch;
+
+    /**
      * The Maven user properties ({@code -DNAME=value}): the values of the {@code {{NAME}}}
      * placeholders in the annotations of sanshain.yaml, before {@code SANSHAIN_SET_NAME}.
      */
@@ -187,7 +195,7 @@ public class ProvideMojo extends AbstractMojo {
         // The stream first: autoGa makes a provide GA on a build that declares one.
         stream = delegate.resolveStream(trunk, tag);
         stability = delegate.resolveStability(ga, stream, config);
-        origin = delegate.resolveOrigin(buildUrl, changeUrl, tickets, note);
+        origin = delegate.resolveOrigin(buildUrl, changeUrl, tickets, note, branch, baseDir);
         annotations = delegate.resolveAnnotations(config, userProperties);
 
         if (resolvedToken == null) {
