@@ -101,6 +101,31 @@ public class RequireMojoTest {
     }
 
     @Test
+    public void testAnUpgradeProposalIsLoggedWithTheAlertCatAndNeverFailsAStrictBuild() throws Exception {
+        String yaml = "sanshainUrl: " + baseUrl + "\n" +
+                "serviceName: test-client\n" +
+                "strict: true\n" +
+                "requires:\n" +
+                "  - serviceName: user-service\n" +
+                "    version: 1.2.0\n" +
+                "    outputDirectory: output\n" +
+                "    endpoints: [{ method: GET, path: /api/v1/users }]\n";
+        wireMock.stubFor(get(urlPathEqualTo("/require"))
+                .willReturn(aResponse().withStatus(200).withHeader("X-Sanshain-Upgrade", "1.5.0")
+                        .withBody("openapi: 3.0.0")));
+        RequireMojo mojo = createMojo(yaml);
+        org.apache.maven.plugin.logging.Log upgradeLog = org.mockito.Mockito.mock(org.apache.maven.plugin.logging.Log.class);
+        mojo.setLog(upgradeLog);
+
+        mojo.execute();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(upgradeLog);
+        order.verify(upgradeLog).info("( o.o )  !  upgrade available");
+        order.verify(upgradeLog).info("Sanshain: user-service 1.2.0 -> 1.5.0 breaks none of your endpoints. "
+                + "Run 'mvn sanshain:upgrade' to move sanshain.yaml.");
+    }
+
+    @Test
     public void testEveryRequireSendsTheHashOfTheRequiresSection() throws Exception {
         String yaml = "sanshainUrl: " + baseUrl + "\n" +
                 "serviceName: test-client\n" +

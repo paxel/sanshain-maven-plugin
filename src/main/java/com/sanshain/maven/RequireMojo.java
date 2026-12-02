@@ -170,6 +170,23 @@ public class RequireMojo extends AbstractMojo {
         for (SanshainConfig.RequireConfig req : requires) {
             processRequire(req, config, client, cache, resolvedUrl, resolvedToken, resolvedServiceName, resolvedCompression, resolvedBestEffort, delegate);
         }
+        logUpgrades(client.takeUpgrades());
+    }
+
+    /**
+     * The upgrade proposals of this run (sanmvn-1013): the alert cat once, then one line per Pin.
+     * Information only; a strict build does not fail on it.
+     */
+    private void logUpgrades(List<String> upgrades) {
+        if (upgrades.isEmpty()) {
+            return;
+        }
+        for (String line : SanshainHttpClient.ALERT_CAT) {
+            getLog().info(line);
+        }
+        for (String upgrade : upgrades) {
+            getLog().info("Sanshain: " + upgrade + " breaks none of your endpoints. Run 'mvn sanshain:upgrade' to move sanshain.yaml.");
+        }
     }
 
     private String resolveServiceName(SanshainConfig config) {

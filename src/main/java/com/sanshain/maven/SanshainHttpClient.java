@@ -58,6 +58,18 @@ public class SanshainHttpClient {
     static final String ANNOTATIONS_REFUSED =
             "Sanshain Service before 2.13.0 does not take annotations; sending without them";
 
+    /**
+     * The alert cat (sanmvn-1013), printed once before the upgrade notices of a run and before
+     * what {@code sanshain:upgrade} moves.
+     */
+    static final List<String> ALERT_CAT = List.of(
+            " /\\_/\\   !",
+            "( o.o )  !  upgrade available",
+            " > ^ <   !");
+
+    /** Upgrade proposals of this client's requires, {@code producer pinned -> upgrade}. */
+    private final List<String> upgrades = new ArrayList<>();
+
     /** The warning for a service that refuses the catalog push's Sanshain tag. */
     static final String CATALOG_TAG_REFUSED =
             "Sanshain Service before 2.20.0 does not take the catalog tag; pushed without it";
@@ -251,6 +263,82 @@ public class SanshainHttpClient {
     /** Whether a refusal names {@code requires_hash} as the unknown field. */
     static boolean namesRequiresHashField(String body) {
         return body != null && body.contains("unknown field `requires_hash`");
+    }
+
+    /**
+     * Notes the {@code X-Sanshain-Upgrade} of a require answer: a newer version none of the
+     * required endpoints breaks in. Information only, never a warning.
+     */
+    private void noteUpgrade(HttpResponse<?> response, String producerName, String version) {
+        response.headers().firstValue("X-Sanshain-Upgrade")
+                .map(String::trim)
+                .filter(v -> !v.isEmpty())
+                .ifPresent(v -> upgrades.add(producerName + " " + version + " -> " + v));
+    }
+
+    /**
+     * Hands over the upgrade proposals noted since the last call.
+     *
+     * @return {@code producer pinned -> upgrade}, in the order received
+     */
+    public List<String> takeUpgrades() {
+        List<String> taken = new ArrayList<>(upgrades);
+        upgrades.clear();
+        return taken;
+    }
+
+    /**
+     * Asks the service's upgrade plan (Sanshain Service 2.20.0): per require the newest version
+     * none of its endpoints breaks in, and the replacements to follow. Records nothing.
+     *
+     * @param baseUrl  the base URL of the Sanshain service
+     * @param token    the authentication token (optional)
+     * @param requires the requires, each {@code {producername, api_type, version, endpoints}}
+     * @return the plan entries in the order sent, or null when the service has no upgrade plan
+     * @throws MojoExecutionException if the request fails or is rejected
+     */
+    public com.fasterxml.jackson.databind.JsonNode postUpgradePlan(String baseUrl, String token,
+                                                                    List<Map<String, Object>> requires)
+            throws MojoExecutionException {
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(Map.of("requires", requires));
+        } catch (JsonProcessingException e) {
+            throw new MojoExecutionException("Failed to build JSON for /upgrade-plan", e);
+        }
+        String url = baseUrl + "/upgrade-plan";
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .timeout(REQUEST_TIMEOUT)
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        if (token != null && !token.isEmpty()) {
+            requestBuilder.header("Authorization", "Bearer " + token);
+        }
+        log.debug("POST " + url);
+        try {
+            HttpResponse<byte[]> response = httpClient.send(requestBuilder.build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            collectWarnings(response);
+            int status = response.statusCode();
+            String responseBody = extractResponseBody(response);
+            if (status == 404) {
+                return null;
+            }
+            if (status != 200) {
+                throw new MojoExecutionException("Upgrade plan failed (" + status + "): " + sanitize(responseBody));
+            }
+            com.fasterxml.jackson.databind.JsonNode plan = objectMapper.readTree(responseBody).path("plan");
+            if (!plan.isArray()) {
+                throw new MojoExecutionException("Could not read the upgrade plan: " + sanitize(responseBody));
+            }
+            return plan;
+        } catch (IOException e) {
+            throw new MojoExecutionException("Failed to connect to Sanshain service at " + url, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MojoExecutionException("Request interrupted", e);
+        }
     }
 
     /** A 422 naming {@code tag} on a catalog push: the service predates 2.20.0. */
@@ -827,6 +915,7 @@ public class SanshainHttpClient {
             log.debug("Response status: " + status + ", Content-Encoding: " + contentEncoding);
             logResponseHeaders(response);
             log.debug("Response body size: " + response.body().length + " bytes");
+            noteUpgrade(response, producerName, version);
             if (status == 304) {
                 return RequireResult.notModified();
             } else if (status == 200) {
@@ -965,6 +1054,7 @@ public class SanshainHttpClient {
             log.debug("Response status: " + status + ", Content-Encoding: " + contentEncoding);
             logResponseHeaders(response);
             log.debug("Response body size: " + response.body().length + " bytes");
+            noteUpgrade(response, producerName, version);
             if (status == 304) {
                 return RequireResult.notModified();
             } else if (status == 200) {
