@@ -582,8 +582,7 @@ public class SanshainHttpClient {
             if (status == 422 && annotations != null && namesAnnotationsField(responseBody)) {
                 throw new AnnotationsNotSupported(sanitize(responseBody));
             }
-            if (status == 422 && tag != null && responseBody != null
-                    && responseBody.contains("unknown field `tag`")) {
+            if (status == 422 && tag != null && responseBody.contains("unknown field `tag`")) {
                 throw new CatalogTagNotSupported(sanitize(responseBody));
             }
 

@@ -76,9 +76,10 @@ public class CatalogMojo extends AbstractMojo {
     private Boolean trunk;
 
     /**
-     * A sanshain-branch build. The catalog call takes no tag, so a tagged build pushes to the dev
-     * graph only; declared here so trunk and tag together behave as on the other goals (recorded
-     * in neither, with a warning; strict fails).
+     * A sanshain-branch build: Sanshain Service 2.20.0 keeps the periphery and the context of the
+     * push in that sanshain-branch instead of the present day. Also settable via
+     * {@code SANSHAIN_TAG}. Trunk and tag together behave as on the other goals (recorded in
+     * neither, with a warning; strict fails).
      */
     @Parameter(property = "sanshain.tag")
     private String tag;
