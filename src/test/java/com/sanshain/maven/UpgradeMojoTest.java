@@ -115,4 +115,47 @@ public class UpgradeMojoTest {
         assertThrows(IllegalStateException.class, () -> SanshainYamlUpgrade.apply(crlf,
                 List.of(new SanshainYamlUpgrade.Move(3, "1.1.0", List.of()))));
     }
+
+    @Test
+    public void testAFileWithoutPinnedRequiresHasNothingToSend() throws Exception {
+        UpgradeMojo mojo = mojo();
+        Files.writeString(tempDir.resolve("sanshain.yaml"), "serviceName: shop\n");
+        mojo.execute();
+        Mockito.verify(log).info("Sanshain: sanshain.yaml has no pinned requires to move.");
+        assertEquals(0, wireMock.getAllServeEvents().size());
+    }
+
+    @Test
+    public void testAPathTheFileLacksFailsAndLeavesTheFile() throws Exception {
+        wireMock.stubFor(post(urlEqualTo("/upgrade-plan")).willReturn(aResponse().withStatus(200).withBody(
+                "{\"plan\":[{\"upgrade\":\"1.4.0\",\"replaced\":[{\"method\":\"GET\",\"path\":\"/gone\","
+                        + "\"replaced_by\":{\"method\":\"GET\",\"path\":\"/x\"}}]}]}")));
+        UpgradeMojo mojo = mojo();
+        assertThrows(org.apache.maven.plugin.MojoExecutionException.class, mojo::execute);
+        assertEquals(YAML, Files.readString(tempDir.resolve("sanshain.yaml")));
+    }
+
+    @Test
+    public void testAFailedOrUnreadablePlanIsAnError() throws Exception {
+        SanshainHttpClient client = new SanshainHttpClient(log);
+        String url = "http://localhost:" + wireMock.port();
+        wireMock.stubFor(post(urlEqualTo("/upgrade-plan")).willReturn(aResponse().withStatus(500).withBody("boom")));
+        assertThrows(org.apache.maven.plugin.MojoExecutionException.class, () -> client.postUpgradePlan(url, "tok", List.of()));
+        wireMock.verify(postRequestedFor(urlEqualTo("/upgrade-plan")).withHeader("Authorization", equalTo("Bearer tok")));
+        wireMock.stubFor(post(urlEqualTo("/upgrade-plan")).willReturn(aResponse().withStatus(200).withBody("{\"plan\":1}")));
+        assertThrows(org.apache.maven.plugin.MojoExecutionException.class, () -> client.postUpgradePlan(url, null, List.of()));
+        assertThrows(org.apache.maven.plugin.MojoExecutionException.class,
+                () -> client.postUpgradePlan("http://localhost:1", null, List.of()));
+    }
+
+    @Test
+    public void testTheRewriterLeavesOtherKeysAndRefusesAFarMethod() {
+        String text = "requires:\n\n  # pins\n  - serviceName: a\n    version: 1.0.0\n    endpoints:\n      - path: /x\nstrict: true\n";
+        assertEquals(text.replace("version: 1.0.0", "version: 1.1.0"), SanshainYamlUpgrade.apply(text,
+                List.of(new SanshainYamlUpgrade.Move(0, "1.1.0", List.of()))));
+        assertThrows(IllegalStateException.class, () -> SanshainYamlUpgrade.apply(text, List.of(new SanshainYamlUpgrade.Move(0,
+                "1.1.0", List.of(new SanshainYamlUpgrade.EndpointMove("GET", "/x", "POST", "/y"))))));
+        assertThrows(IllegalStateException.class, () -> SanshainYamlUpgrade.apply("serviceName: a\n",
+                List.of(new SanshainYamlUpgrade.Move(0, "1.1.0", List.of()))));
+    }
 }
