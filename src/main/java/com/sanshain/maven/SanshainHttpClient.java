@@ -58,6 +58,10 @@ public class SanshainHttpClient {
     static final String ANNOTATIONS_REFUSED =
             "Sanshain Service before 2.13.0 does not take annotations; sending without them";
 
+    /** The warning for a service that refuses the catalog push's Sanshain tag. */
+    static final String CATALOG_TAG_REFUSED =
+            "Sanshain Service before 2.20.0 does not take the catalog tag; pushed without it";
+
     /** Set once the service refused annotations: later calls of this client send none. */
     private boolean annotationsRefused;
 
@@ -249,6 +253,15 @@ public class SanshainHttpClient {
         return body != null && body.contains("unknown field `requires_hash`");
     }
 
+    /** A 422 naming {@code tag} on a catalog push: the service predates 2.20.0. */
+    static final class CatalogTagNotSupported extends MojoExecutionException {
+        private static final long serialVersionUID = 1L;
+
+        CatalogTagNotSupported(String message) {
+            super(message);
+        }
+    }
+
     /**
      * A refusal naming the {@code annotations} field: the service predates annotations (before
      * 2.13.0) — a 422 for a body field, a 400 for the require query parameter.
@@ -358,9 +371,10 @@ public class SanshainHttpClient {
      * Pushes this system's Backstage {@code catalog-info.yaml} so the graph can show the
      * peripheral resources it depends on. Needs Sanshain Service 2.4.0 or later.
      *
-     * <p>{@code trunk: true} is sent only for a trunk build; otherwise the field is omitted. A
-     * sanshain-branch tag is never sent — the endpoint does not take one and answers 422 to
-     * unknown fields.
+     * <p>{@code trunk: true} is sent only for a trunk build; otherwise the field is omitted. The
+     * build's Sanshain tag is sent as {@code tag} (Sanshain Service 2.20.0 keeps the push in that
+     * sanshain-branch); an older service refuses the field with a 422, and the push is sent again
+     * without it, with a warning.
      *
      * @param baseUrl     the base URL of the Sanshain service
      * @param token       the authentication token (optional)
@@ -376,22 +390,53 @@ public class SanshainHttpClient {
     public CatalogResponse putCatalog(String baseUrl, String token, String systemName, String content,
                                       boolean compression, boolean trunk, SanshainAnnotations annotations)
             throws MojoExecutionException {
+        return putCatalog(baseUrl, token, systemName, content, compression, trunk, null, annotations);
+    }
+
+    /**
+     * {@link #putCatalog(String, String, String, String, boolean, boolean, SanshainAnnotations)}
+     * with the build's Sanshain tag.
+     *
+     * @param tag the build's Sanshain tag, or null
+     */
+    public CatalogResponse putCatalog(String baseUrl, String token, String systemName, String content,
+                                      boolean compression, boolean trunk, String tag,
+                                      SanshainAnnotations annotations)
+            throws MojoExecutionException {
         List<Map<String, String>> sent = annotationsToSend(annotations == null ? null : annotations.forSystem());
-        try {
-            return putCatalogOnce(baseUrl, token, systemName, content, compression, trunk, sent);
-        } catch (AnnotationsNotSupported e) {
-            refuseAnnotations();
-            return putCatalogOnce(baseUrl, token, systemName, content, compression, trunk, null);
+        String sentTag = tag == null || tag.isBlank() ? null : tag;
+        // A service may refuse the tag (before 2.20.0) and the annotations (before 2.13.0), one
+        // field per answer: each refusal drops its field once.
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return putCatalogOnce(baseUrl, token, systemName, content, compression, trunk, sentTag, sent);
+            } catch (CatalogTagNotSupported e) {
+                if (attempt > 1) {
+                    throw e;
+                }
+                log.warn(CATALOG_TAG_REFUSED);
+                sentTag = null;
+            } catch (AnnotationsNotSupported e) {
+                if (attempt > 1) {
+                    throw e;
+                }
+                refuseAnnotations();
+                sent = null;
+            }
         }
     }
 
     private CatalogResponse putCatalogOnce(String baseUrl, String token, String systemName, String content,
-                                           boolean compression, boolean trunk, List<Map<String, String>> annotations)
+                                           boolean compression, boolean trunk, String tag,
+                                           List<Map<String, String>> annotations)
             throws MojoExecutionException {
         java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("catalog_info_yaml", content);
         if (trunk) {
             payload.put("trunk", true);
+        }
+        if (tag != null) {
+            payload.put("tag", tag);
         }
         if (annotations != null) {
             payload.put("annotations", annotations);
@@ -448,6 +493,10 @@ public class SanshainHttpClient {
 
             if (status == 422 && annotations != null && namesAnnotationsField(responseBody)) {
                 throw new AnnotationsNotSupported(sanitize(responseBody));
+            }
+            if (status == 422 && tag != null && responseBody != null
+                    && responseBody.contains("unknown field `tag`")) {
+                throw new CatalogTagNotSupported(sanitize(responseBody));
             }
 
             failOnPre2Server(baseUrl, token);

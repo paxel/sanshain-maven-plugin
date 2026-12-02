@@ -116,7 +116,7 @@ public class CatalogMojoTest {
     }
 
     @Test
-    public void testTagBuildSendsNeitherTrunkNorTag() throws Exception {
+    public void testTagBuildSendsItsSanshainTag() throws Exception {
         stubRecorded(false);
         CatalogMojo mojo = createMojo(YAML);
         setField(mojo, "trunk", null);
@@ -125,8 +125,7 @@ public class CatalogMojoTest {
 
         String body = sentBody();
         assertFalse(body.contains("\"trunk\""), body);
-        assertFalse(body.contains("\"tag\""), body);
-        assertFalse(body.contains("release-7"), body);
+        assertTrue(body.contains("\"tag\":\"release-7\""), body);
     }
 
     @Test

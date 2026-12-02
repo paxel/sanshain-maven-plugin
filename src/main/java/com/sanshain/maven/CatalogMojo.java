@@ -181,7 +181,7 @@ public class CatalogMojo extends AbstractMojo {
             CatalogResponse response;
             try {
                 response = client.putCatalog(resolvedUrl, resolvedToken, resolvedServiceName, content,
-                        resolvedCompression, stream.isTrunk(), annotations);
+                        resolvedCompression, stream.isTrunk(), stream.getTag(), annotations);
             } catch (MojoExecutionException e) {
                 delegate.failOnWarnings(client.takeWarnings(), e);
                 throw e;
