@@ -158,4 +158,20 @@ public class UpgradeMojoTest {
         assertThrows(IllegalStateException.class, () -> SanshainYamlUpgrade.apply("serviceName: a\n",
                 List.of(new SanshainYamlUpgrade.Move(0, "1.1.0", List.of()))));
     }
+
+    @Test
+    public void testTheRewriterPicksTheEndpointByMethodAndPathAndSkipsComments() {
+        String text = "requires:\n  - serviceName: a\n    # version: 0.0.1\n    version: 1.0.0\n    endpoints:\n"
+                + "      - method: GET\n        path: /orders\n      - method: POST\n        # path: /orders\n"
+                + "        path: /orders\n      - { method: GET, path: /x }\n      - { path: /x, method: PUT }\n";
+        String moved = SanshainYamlUpgrade.apply(text, List.of(new SanshainYamlUpgrade.Move(0, "1.1.0", List.of(
+                new SanshainYamlUpgrade.EndpointMove("POST", "/orders", "PUT", "/v2/orders"),
+                new SanshainYamlUpgrade.EndpointMove("PUT", "/x", "PATCH", "/y")))));
+        assertEquals(text.replace("    version: 1.0.0", "    version: 1.1.0")
+                .replace("      - method: POST\n        # path: /orders\n        path: /orders\n",
+                        "      - method: PUT\n        # path: /orders\n        path: /v2/orders\n")
+                .replace("{ path: /x, method: PUT }", "{ path: /y, method: PATCH }"), moved);
+        assertThrows(IllegalStateException.class, () -> SanshainYamlUpgrade.apply(text, List.of(new SanshainYamlUpgrade.Move(0,
+                "1.1.0", List.of(new SanshainYamlUpgrade.EndpointMove("DELETE", "/orders", "GET", "/z"))))));
+    }
 }

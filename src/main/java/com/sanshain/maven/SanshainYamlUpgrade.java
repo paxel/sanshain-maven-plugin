@@ -65,10 +65,7 @@ final class SanshainYamlUpgrade {
             int[] item = items.get(move.index);
             replaceValue(lines, item, "version", null, move.version);
             for (EndpointMove endpoint : move.endpoints) {
-                int line = replaceValue(lines, item, "path", endpoint.path, endpoint.toPath);
-                if (!endpoint.method.equalsIgnoreCase(endpoint.toMethod)) {
-                    replaceMethodNear(lines, item, line, endpoint.method, endpoint.toMethod);
-                }
+                replaceEndpoint(lines, item, endpoint);
             }
         }
         return String.join(newline, lines);
@@ -130,6 +127,9 @@ final class SanshainYamlUpgrade {
         Pattern pattern = Pattern.compile("(\\b" + key + "\\s*:\\s*)([\"']?)(" + value
                 + ")(?=[\"']?(?:\\s|,|}|#|$))");
         for (int i = item[0]; i < item[1]; i++) {
+            if (isComment(lines.get(i))) {
+                continue;
+            }
             Matcher m = pattern.matcher(lines.get(i));
             if (m.find()) {
                 lines.set(i, lines.get(i).substring(0, m.start(3)) + newValue + lines.get(i).substring(m.end(3)));
@@ -140,22 +140,93 @@ final class SanshainYamlUpgrade {
                 + " is not in require " + lines.get(item[0]).trim());
     }
 
-    /** The method of the endpoint whose path is on {@code pathLine}: the same line, else the lines next to it. */
-    private static void replaceMethodNear(List<String> lines, int[] item, int pathLine, String method, String toMethod) {
-        Pattern pattern = Pattern.compile("(\\bmethod\\s*:\\s*)([\"']?)(" + Pattern.quote(method) + ")([\"']?)",
-                Pattern.CASE_INSENSITIVE);
-        int[] order = {pathLine, pathLine - 1, pathLine + 1, pathLine - 2, pathLine + 2};
-        for (int i : order) {
-            if (i < item[0] || i >= item[1]) {
-                continue;
-            }
-            Matcher m = pattern.matcher(lines.get(i));
-            if (m.find()) {
-                lines.set(i, lines.get(i).substring(0, m.start(3)) + toMethod + lines.get(i).substring(m.end(3)));
-                return;
+    private static boolean isComment(String line) {
+        return line.trim().startsWith("#");
+    }
+
+    private static boolean isEntry(String line) {
+        return line.trim().startsWith("-");
+    }
+
+    private static final Pattern METHOD = Pattern.compile("\\bmethod\\s*:\\s*[\"']?([^\"',}#\\s]+)");
+
+    /**
+     * The method of the endpoint whose path starts at {@code pathStart} on line {@code at}: within
+     * the same braces on a flow-style line, else within the same list entry. As
+     * {@code {line, start, end}}, or empty.
+     */
+    private static java.util.Optional<int[]> endpointMethod(List<String> lines, int[] item, int at, int pathStart) {
+        String line = lines.get(at);
+        int open = line.lastIndexOf('{', pathStart);
+        if (open >= 0) {
+            int close = line.indexOf('}', pathStart);
+            Matcher m = METHOD.matcher(line.substring(open, close < 0 ? line.length() : close));
+            return m.find() ? java.util.Optional.of(new int[] {at, open + m.start(1), open + m.end(1)})
+                    : java.util.Optional.empty();
+        }
+        int entryStart = item[0];
+        for (int j = at; j >= item[0]; j--) {
+            if (isEntry(lines.get(j))) {
+                entryStart = j;
+                break;
             }
         }
-        throw new IllegalStateException("method " + method + " next to path is not in require "
+        int entryEnd = item[1];
+        for (int j = at + 1; j < item[1]; j++) {
+            if (isEntry(lines.get(j))) {
+                entryEnd = j;
+                break;
+            }
+        }
+        for (int j = entryStart; j < entryEnd; j++) {
+            if (isComment(lines.get(j))) {
+                continue;
+            }
+            Matcher m = METHOD.matcher(lines.get(j));
+            if (m.find()) {
+                return java.util.Optional.of(new int[] {j, m.start(1), m.end(1)});
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** Moves one required endpoint: the entry whose path and method both match, never another one. */
+    private static void replaceEndpoint(List<String> lines, int[] item, EndpointMove endpoint) {
+        Pattern path = Pattern.compile("(\\bpath\\s*:\\s*)([\"']?)(" + Pattern.quote(endpoint.path)
+                + ")(?=[\"']?(?:\\s|,|}|#|$))");
+        for (int at = item[0]; at < item[1]; at++) {
+            if (isComment(lines.get(at))) {
+                continue;
+            }
+            Matcher m = path.matcher(lines.get(at));
+            if (!m.find()) {
+                continue;
+            }
+            java.util.Optional<int[]> found = endpointMethod(lines, item, at, m.start(3));
+            if (found.isEmpty()) {
+                continue;
+            }
+            int[] method = found.get();
+            if (!lines.get(method[0]).substring(method[1], method[2]).equalsIgnoreCase(endpoint.method)) {
+                continue;
+            }
+            boolean changeMethod = !endpoint.method.equalsIgnoreCase(endpoint.toMethod);
+            boolean methodLater = method[0] > at || (method[0] == at && method[1] > m.start(3));
+            if (changeMethod && methodLater) {
+                replaceSpan(lines, method[0], method[1], method[2], endpoint.toMethod);
+            }
+            replaceSpan(lines, at, m.start(3), m.end(3), endpoint.toPath);
+            if (changeMethod && !methodLater) {
+                replaceSpan(lines, method[0], method[1], method[2], endpoint.toMethod);
+            }
+            return;
+        }
+        throw new IllegalStateException(endpoint.method + " " + endpoint.path + " is not in require "
                 + lines.get(item[0]).trim());
+    }
+
+    private static void replaceSpan(List<String> lines, int line, int start, int end, String value) {
+        String text = lines.get(line);
+        lines.set(line, text.substring(0, start) + value + text.substring(end));
     }
 }
