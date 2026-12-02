@@ -41,7 +41,6 @@ final class SanshainYamlUpgrade {
     }
 
     private static final Pattern TOP_LEVEL_KEY = Pattern.compile("^([A-Za-z_][\\w-]*)\\s*:.*$");
-    private static final Pattern ITEM_START = Pattern.compile("^(\\s*)-(\\s+|$).*$");
 
     private SanshainYamlUpgrade() {
     }
@@ -97,9 +96,9 @@ final class SanshainYamlUpgrade {
                 end = i;
                 break;
             }
-            Matcher item = ITEM_START.matcher(line);
-            if (item.matches()) {
-                int indent = item.group(1).length();
+            String trimmed = line.stripLeading();
+            if (trimmed.equals("-") || trimmed.startsWith("- ") || trimmed.startsWith("-\t")) {
+                int indent = line.length() - trimmed.length();
                 if (itemIndent < 0) {
                     itemIndent = indent;
                 }
