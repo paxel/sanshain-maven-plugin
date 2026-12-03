@@ -1343,6 +1343,32 @@ public class SanshainHttpClientTest {
     }
 
     @Test
+    public void testOldServiceRefusingTheCatalogTagGetsThePushWithoutIt() throws MojoExecutionException {
+        wireMock.stubFor(put(urlEqualTo("/catalog/my-service")).withRequestBody(matchingJsonPath("$.tag"))
+                .willReturn(aResponse().withStatus(422).withBody("Failed to deserialize the JSON body into the "
+                        + "target type: unknown field `tag`, expected one of `catalog_info_yaml`, `trunk`, `annotations`")));
+        wireMock.stubFor(put(urlEqualTo("/catalog/my-service")).withRequestBody(matchingJsonPath("$.tag", absent()))
+                .willReturn(aResponse().withStatus(200).withBody(CATALOG_RECORDED)));
+        SanshainHttpClient c = annotationClient();
+
+        CatalogResponse response = c.putCatalog(baseUrl, null, "my-service", "kind: Component", false, false,
+                "release-7", SanshainAnnotations.none());
+
+        assertTrue(response.isRecorded());
+        wireMock.verify(2, putRequestedFor(urlEqualTo("/catalog/my-service")));
+        verify(annotationLog).warn("Sanshain Service before 2.20.0 does not take the catalog tag; pushed without it");
+        assertTrue(c.takeWarnings().isEmpty(), "a refused tag does not fail a strict build");
+    }
+
+    @Test
+    public void testCatalogSendsTheSanshainTag() throws MojoExecutionException {
+        wireMock.stubFor(put(urlEqualTo("/catalog/my-service")).willReturn(aResponse().withStatus(200).withBody(CATALOG_RECORDED)));
+        client.putCatalog(baseUrl, null, "my-service", "kind: Component", false, false, "release-7", null);
+        wireMock.verify(putRequestedFor(urlEqualTo("/catalog/my-service"))
+                .withRequestBody(matchingJsonPath("$.tag", equalTo("release-7"))));
+    }
+
+    @Test
     public void testParseErrorBodyReadsTheServicesJson() {
         SanshainHttpClient.ErrorBody error = SanshainHttpClient.parseErrorBody(
                 new com.fasterxml.jackson.databind.ObjectMapper(), Mockito.mock(Log.class),
