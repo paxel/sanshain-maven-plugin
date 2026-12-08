@@ -17,7 +17,7 @@ public class SanshainCacheTest {
     @Test
     public void testRequireEntryRoundTrip() throws IOException {
         SanshainCache cache = new SanshainCache(tempDir);
-        String key = SanshainCache.requireKey("user-service", "1.2.0", "GET", "/api/v1/users", null, "output");
+        String key = SanshainCache.requireKey("user-service", "1.2.0", "GET", "/api/v1/users", null, "output", null);
         assertNull(cache.getRequireEntry(key));
 
         cache.updateRequireEntry(key, "\"sha256:def456\"");
@@ -32,8 +32,8 @@ public class SanshainCacheTest {
 
     @Test
     public void testRequireKeyFormats() {
-        assertEquals("svc|1.2.0|GET|/api|out=output", SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "output"));
-        assertEquals("svc|1.2.0|bundle|out=output", SanshainCache.requireBundleKey("svc", "1.2.0", null, "output"));
+        assertEquals("svc|1.2.0|GET|/api|out=output", SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "output", null));
+        assertEquals("svc|1.2.0|bundle|out=output", SanshainCache.requireBundleKey("svc", "1.2.0", null, "output", null));
     }
 
     @Test
@@ -68,18 +68,30 @@ public class SanshainCacheTest {
 
     @Test
     public void testFormatIsPartOfTheKey() {
-        assertEquals("svc|1.2.0|SUB|orders|format=openapi|out=out", SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", "openapi", "out"));
-        assertEquals("svc|1.2.0|bundle|format=openapi|out=out", SanshainCache.requireBundleKey("svc", "1.2.0", "openapi", "out"));
-        assertNotEquals(SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", null, "out"),
-                SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", "openapi", "out"));
+        assertEquals("svc|1.2.0|SUB|orders|format=openapi|out=out", SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", "openapi", "out", null));
+        assertEquals("svc|1.2.0|bundle|format=openapi|out=out", SanshainCache.requireBundleKey("svc", "1.2.0", "openapi", "out", null));
+        assertNotEquals(SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", null, "out", null),
+                SanshainCache.requireKey("svc", "1.2.0", "SUB", "orders", "openapi", "out", null));
     }
 
     @Test
     public void testOutputDirectoryIsPartOfTheKey() {
-        assertNotEquals(SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "a"),
-                SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "b"));
-        assertNotEquals(SanshainCache.requireBundleKey("svc", "1.2.0", null, "a"),
-                SanshainCache.requireBundleKey("svc", "1.2.0", null, "b"));
+        assertNotEquals(SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "a", null),
+                SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "b", null));
+        assertNotEquals(SanshainCache.requireBundleKey("svc", "1.2.0", null, "a", null),
+                SanshainCache.requireBundleKey("svc", "1.2.0", null, "b", null));
+    }
+
+    @Test
+    public void testOutputFileIsPartOfTheKeyOnlyWhenSet() {
+        assertEquals("svc|1.2.0|GET|/api|out=out|file=users.yaml",
+                SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "out", "users.yaml"));
+        assertEquals("svc|1.2.0|bundle|format=openapi|out=out|file=users.yaml",
+                SanshainCache.requireBundleKey("svc", "1.2.0", "openapi", "out", "users.yaml"));
+        assertEquals("svc|1.2.0|GET|/api|out=out", SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "out", null));
+        assertEquals("svc|1.2.0|bundle|out=out", SanshainCache.requireBundleKey("svc", "1.2.0", null, "out", null));
+        assertNotEquals(SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "out", "a.yaml"),
+                SanshainCache.requireKey("svc", "1.2.0", "GET", "/api", null, "out", "b.yaml"));
     }
 
     @Test

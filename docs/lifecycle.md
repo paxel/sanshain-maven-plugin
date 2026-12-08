@@ -47,7 +47,7 @@ graph TD
 ## Key Mechanisms
 
 ### Automatic Bundling
-When a service requires **2 or more endpoints** from the same provider, the plugin automatically bundles them into a single `_bundle.yaml` file. This prevents the generation of duplicate DTO classes that would occur if each endpoint were processed individually.
+When a service requires **2 or more endpoints** from the same provider, the plugin automatically bundles them into a single `_bundle.yaml` file. This prevents the generation of duplicate DTO classes that would occur if each endpoint were processed individually. A `requires` entry's `outputFile` names the file instead, so it keeps its name when an endpoint is added.
 
 ### Immediate Resolution
 The `require` goal resolves immediately — there is no long-polling and no waiting. Exact pins are written after the pinned version exists, so a missing pinned version is a configuration error and fails in milliseconds (`404`). A version that exists but deliberately lacks the requested endpoint fails with `410`.

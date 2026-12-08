@@ -98,12 +98,15 @@ public class SanshainCache {
      * @param path        the API path
      * @param format      the requested format, or null for the native one
      * @param output      the output directory, as {@link RequireMojo} names it
-     * @return the cache key; the format and the output directory are part of it, so neither two
-     *         formats nor two directories share an ETag
+     * @param outputFile  the {@code outputFile} of the require, or null when it is not set
+     * @return the cache key; the format, the output directory and a set {@code outputFile} are
+     *         part of it, so neither two formats, two directories nor two files share an ETag;
+     *         without {@code outputFile} it is the key of earlier releases
      */
     public static String requireKey(String serviceName, String version, String method, String path, String format,
-                                    String output) {
-        return serviceName + "|" + version + "|" + method + "|" + path + formatSuffix(format) + outputSuffix(output);
+                                    String output, String outputFile) {
+        return serviceName + "|" + version + "|" + method + "|" + path + formatSuffix(format) + outputSuffix(output)
+                + fileSuffix(outputFile);
     }
 
     /**
@@ -112,11 +115,15 @@ public class SanshainCache {
      * @param version     the pinned version
      * @param format      the requested format, or null for the native one
      * @param output      the output directory, as {@link RequireMojo} names it
-     * @return the cache key; the format and the output directory are part of it, so neither two
-     *         formats nor two directories share an ETag
+     * @param outputFile  the {@code outputFile} of the require, or null when it is not set
+     * @return the cache key; the format, the output directory and a set {@code outputFile} are
+     *         part of it, so neither two formats, two directories nor two files share an ETag;
+     *         without {@code outputFile} it is the key of earlier releases
      */
-    public static String requireBundleKey(String serviceName, String version, String format, String output) {
-        return serviceName + "|" + version + "|bundle" + formatSuffix(format) + outputSuffix(output);
+    public static String requireBundleKey(String serviceName, String version, String format, String output,
+                                          String outputFile) {
+        return serviceName + "|" + version + "|bundle" + formatSuffix(format) + outputSuffix(output)
+                + fileSuffix(outputFile);
     }
 
     private static String formatSuffix(String format) {
@@ -125,6 +132,10 @@ public class SanshainCache {
 
     private static String outputSuffix(String output) {
         return "|out=" + output;
+    }
+
+    private static String fileSuffix(String outputFile) {
+        return outputFile == null ? "" : "|file=" + outputFile;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
