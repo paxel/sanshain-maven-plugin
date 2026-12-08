@@ -833,8 +833,8 @@ public class RequireMojoTest {
         bundle.execute();
 
         SanshainCache cache = new SanshainCache(tempDir.resolve("target").toFile());
-        assertNull(cache.getRequireEntry(SanshainCache.requireKey("user-service", "1.2.0", "GET", "/api/v1/users", null, "output")));
-        assertNull(cache.getRequireEntry(SanshainCache.requireBundleKey("user-service", "1.2.0", null, "output")));
+        assertNull(cache.getRequireEntry(SanshainCache.requireKey("user-service", "1.2.0", "GET", "/api/v1/users", null, "output", null)));
+        assertNull(cache.getRequireEntry(SanshainCache.requireBundleKey("user-service", "1.2.0", null, "output", null)));
 
         // The next real run therefore asks without If-None-Match.
         createMojo(ONE_ENDPOINT).execute();
@@ -946,6 +946,31 @@ public class RequireMojoTest {
         assertTrue(Files.exists(tempDir.resolve("output/user-service_bundle.yaml")));
         wireMock.verify(0, getRequestedFor(urlPathEqualTo("/require")).withHeader("If-None-Match", equalTo("\"e1\"")));
         wireMock.verify(0, postRequestedFor(urlEqualTo("/require-bundle")).withHeader("If-None-Match", equalTo("\"b1\"")));
+    }
+
+    @Test
+    public void testSwappedOutputFilesAreFetchedWithoutIfNoneMatch() throws Exception {
+        for (String service : new String[] {"user-service", "order-service"}) {
+            wireMock.stubFor(get(urlPathEqualTo("/require")).withQueryParam("producername", equalTo(service))
+                    .withHeader("If-None-Match", absent())
+                    .willReturn(aResponse().withStatus(200).withHeader("ETag", "\"" + service + "\"").withBody(service)));
+            wireMock.stubFor(get(urlPathEqualTo("/require")).withQueryParam("producername", equalTo(service))
+                    .withHeader("If-None-Match", equalTo("\"" + service + "\""))
+                    .willReturn(aResponse().withStatus(304).withHeader("ETag", "\"" + service + "\"")));
+        }
+        String orders = ONE_ENDPOINT.substring(ONE_ENDPOINT.indexOf("  - serviceName")).replace("user-service", "order-service");
+
+        createMojo(ONE_ENDPOINT.replace("    endpoints:", "    outputFile: a.yaml\n    endpoints:")
+                + orders.replace("    endpoints:", "    outputFile: b.yaml\n    endpoints:")).execute();
+        assertEquals("user-service", Files.readString(tempDir.resolve("output/a.yaml")));
+        assertEquals("order-service", Files.readString(tempDir.resolve("output/b.yaml")));
+        createMojo(ONE_ENDPOINT.replace("    endpoints:", "    outputFile: b.yaml\n    endpoints:")
+                + orders.replace("    endpoints:", "    outputFile: a.yaml\n    endpoints:")).execute();
+
+        assertEquals("order-service", Files.readString(tempDir.resolve("output/a.yaml")));
+        assertEquals("user-service", Files.readString(tempDir.resolve("output/b.yaml")));
+        wireMock.verify(4, getRequestedFor(urlPathEqualTo("/require")));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/require")).withHeader("If-None-Match", matching(".*")));
     }
 
     @Test
@@ -1072,7 +1097,7 @@ public class RequireMojoTest {
                 + "format: openapi needs Sanshain Service 2.4.0 or later (server is 2.3.1)");
         assertFalse(Files.exists(tempDir.resolve("out/events_orders_SUB.yaml")));
         assertNull(new SanshainCache(tempDir.resolve("target").toFile())
-                .getRequireEntry(SanshainCache.requireKey("events", "1.0.0", "SUB", "orders", "openapi", "out")));
+                .getRequireEntry(SanshainCache.requireKey("events", "1.0.0", "SUB", "orders", "openapi", "out", null)));
     }
 
     @Test

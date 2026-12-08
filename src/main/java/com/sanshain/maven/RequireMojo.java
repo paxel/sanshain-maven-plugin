@@ -247,7 +247,8 @@ public class RequireMojo extends AbstractMojo {
         getLog().info("Requiring bundle: " + reqServiceName + "@" + version + " (" + req.getEndpoints().size() + " endpoints)");
 
         Path outputFile = outputDirectory.toPath().resolve(req.getOutputFileName());
-        String cacheKey = SanshainCache.requireBundleKey(reqServiceName, version, req.getFormat(), outputKey(outputDirectory));
+        String cacheKey = SanshainCache.requireBundleKey(reqServiceName, version, req.getFormat(), outputKey(outputDirectory),
+                req.getOutputFile());
         String cachedEtag = cachedEtag(cache, cacheKey, outputFile);
 
         RequireResult result = delegate.checked(client, () -> client.postRequireBundleWithEtag(url, token, serviceName,
@@ -276,7 +277,8 @@ public class RequireMojo extends AbstractMojo {
         getLog().info("Requiring: " + reqServiceName + "@" + version + " " + method + " " + path);
 
         Path outputFile = outputDirectory.toPath().resolve(req.getOutputFileName());
-        String cacheKey = SanshainCache.requireKey(reqServiceName, version, method, path, req.getFormat(), outputKey(outputDirectory));
+        String cacheKey = SanshainCache.requireKey(reqServiceName, version, method, path, req.getFormat(), outputKey(outputDirectory),
+                req.getOutputFile());
         String cachedEtag = cachedEtag(cache, cacheKey, outputFile);
 
         RequireResult result = delegate.checked(client, () -> client.getRequireWithEtag(url, token, serviceName,
