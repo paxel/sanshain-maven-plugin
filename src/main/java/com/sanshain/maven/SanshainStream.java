@@ -110,7 +110,7 @@ public final class SanshainStream {
     }
 
     /**
-     * The warning resolving this stream produced: {@link #MUTUALLY_EXCLUSIVE} when the build
+     * The warning resolving this stream produced: {@link #MUTUALLY_EXCLUSIVE MUTUALLY_EXCLUSIVE} when the build
      * declared both trunk and a tag, otherwise null.
      * @return the warning, or null
      */
