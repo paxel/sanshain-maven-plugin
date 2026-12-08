@@ -462,6 +462,107 @@ public class SanshainConfigTest {
         assertTrue(ex.getMessage().contains("apiType: asyncapi with format: openapi"), ex.getMessage());
     }
 
+    private static String requireEntry(String serviceName, String extra, String... paths) {
+        StringBuilder entry = new StringBuilder("  - serviceName: " + serviceName + "\n    version: 1.0.0\n" + extra
+                + "    endpoints:\n");
+        for (String path : paths) {
+            entry.append("      - method: GET\n        path: ").append(path).append("\n");
+        }
+        return entry.toString();
+    }
+
+    @Test
+    public void testOutputFileIsKnownAndNamesTheFile() throws IOException, MojoExecutionException {
+        SanshainConfig config = load("serviceName: x\nrequires:\n"
+                + requireEntry("users", "    outputFile: users.yaml\n", "/users")
+                + requireEntry("orders", "    outputFile: orders-api.yml\n", "/orders", "/orders/{id}"));
+        assertTrue(config.getUnknownFields().isEmpty(), config.getUnknownFields().toString());
+        assertEquals("users.yaml", config.getRequires().get(0).getOutputFile());
+        assertEquals("users.yaml", config.getRequires().get(0).getOutputFileName());
+        assertEquals("orders-api.yml", config.getRequires().get(1).getOutputFileName());
+    }
+
+    @Test
+    public void testWithoutOutputFileTheNamesStayAsBefore() throws IOException, MojoExecutionException {
+        SanshainConfig config = load("serviceName: x\nrequires:\n"
+                + requireEntry("users", "", "/api/v1/users")
+                + requireEntry("orders", "", "/orders", "/orders/{id}")
+                + requireEntry("greeter", "    apiType: grpc\n", "/a", "/b"));
+        assertNull(config.getRequires().get(0).getOutputFile());
+        assertEquals("users_api_v1_users_GET.yaml", config.getRequires().get(0).getOutputFileName());
+        assertEquals("orders_bundle.yaml", config.getRequires().get(1).getOutputFileName());
+        assertEquals("greeter_bundle.proto", config.getRequires().get(2).getOutputFileName());
+    }
+
+    @Test
+    public void testOutputFileThatIsNotAPlainFileNameIsRefusedByName() throws IOException {
+        String[][] cases = {
+                {"sub/users.yaml", "requires[0] (users): 'outputFile' 'sub/users.yaml' is not a plain file name"},
+                {"'sub\\users.yaml'", "requires[0] (users): 'outputFile' 'sub\\users.yaml' is not a plain file name"},
+                {"'.'", "requires[0] (users): 'outputFile' '.' is not a file name"},
+                {"'..'", "requires[0] (users): 'outputFile' '..' is not a file name"},
+                {"''", "requires[0] (users): 'outputFile' is empty"},
+                {"'  '", "requires[0] (users): 'outputFile' is empty"},
+        };
+        for (String[] c : cases) {
+            MojoExecutionException ex = loadExpectingError("serviceName: x\nrequires:\n"
+                    + requireEntry("users", "    outputFile: " + c[0] + "\n", "/users"));
+            assertTrue(ex.getMessage().contains(c[1]), c[0] + " -> " + ex.getMessage());
+            assertFalse(ex.getMessage().contains("same outputDirectory"), ex.getMessage());
+        }
+    }
+
+    @Test
+    public void testTwoEntriesWithTheSameOutputFileAreRefusedNamingBoth() throws IOException {
+        MojoExecutionException ex = loadExpectingError("serviceName: x\nrequires:\n"
+                + requireEntry("users", "    outputDirectory: gen\n    outputFile: api.yaml\n", "/users")
+                + requireEntry("orders", "    outputDirectory: ./gen/\n    outputFile: api.yaml\n", "/orders"));
+        assertTrue(ex.getMessage().contains("requires[1] (orders): writes api.yaml into the same outputDirectory as "
+                + "requires[0] (users)"), ex.getMessage());
+    }
+
+    @Test
+    public void testOutputFileAgainstAComputedNameIsRefusedNamingBoth() throws IOException {
+        MojoExecutionException ex = loadExpectingError("serviceName: x\nrequires:\n"
+                + requireEntry("orders", "", "/orders", "/orders/{id}")
+                + requireEntry("users", "    outputFile: orders_bundle.yaml\n", "/users"));
+        assertTrue(ex.getMessage().contains("requires[1] (users): writes orders_bundle.yaml into the same outputDirectory as "
+                + "requires[0] (orders)"), ex.getMessage());
+    }
+
+    @Test
+    public void testTheSameOutputFileInAnotherOutputDirectoryIsAccepted() throws IOException, MojoExecutionException {
+        SanshainConfig config = load("serviceName: x\nrequires:\n"
+                + requireEntry("users", "    outputDirectory: a\n    outputFile: api.yaml\n", "/users")
+                + requireEntry("orders", "    outputDirectory: b\n    outputFile: api.yaml\n", "/orders")
+                + requireEntry("billing", "    outputFile: api.yaml\n", "/invoices"));
+        assertEquals(3, config.getRequires().size());
+    }
+
+    @Test
+    public void testAnEntryWithoutANameToComputeIsLeftToTheGoal() throws IOException, MojoExecutionException {
+        assertNull(new SanshainConfig.RequireConfig().getOutputFileName());
+        SanshainConfig config = load("serviceName: x\nrequires:\n"
+                + "  - serviceName: users\n    version: 1.0.0\n    endpoints:\n      - method: GET\n"
+                + "  - serviceName: users\n    version: 1.0.0\n    endpoints:\n      - method: GET\n");
+        assertNull(config.getRequires().get(0).getOutputFileName());
+    }
+
+    @Test
+    public void testAnOutputDirectoryThatIsNoPathIsLeftToTheGoal() throws IOException, MojoExecutionException {
+        // A NUL is no path on any platform; the require names it when it writes.
+        SanshainConfig config = load("serviceName: x\nrequires:\n"
+                + requireEntry("users", "    outputDirectory: \"a\\0b\"\n", "/users")
+                + requireEntry("users", "    outputDirectory: \"a\\0b\"\n", "/users"));
+        assertEquals(2, config.getRequires().size());
+    }
+
+    @Test
+    public void testRequiresHashIgnoresOutputFile() throws Exception {
+        assertEquals(hash(requireEntry("orders", "", "/orders")),
+                hash(requireEntry("orders", "    outputFile: orders.yaml\n", "/orders")));
+    }
+
     @Test
     public void testAutoGaIsKnownAndRead() throws IOException, MojoExecutionException {
         SanshainConfig config = load("serviceName: x\nautoGa: true\n");

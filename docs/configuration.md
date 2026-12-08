@@ -217,12 +217,21 @@ combination; any other `apiType` or value fails before any call. The output file
 to get both formats list the entry twice with different `outputDirectory`s. See the
 [Maven client page](https://paxel.github.io/sanshain-service/developer/clients/maven.html#openapi-generator) for the consumer pom example.
 
+## `requires`: `outputFile`
+
+A `requires` entry may set `outputFile` to name the file the require writes inside `outputDirectory`,
+for one endpoint and for a bundle alike, so adding an endpoint no longer renames it. The value is the
+complete file name with its extension, used as written; a value with `/` or `\`, `.`, `..` or an
+empty one fails before any call, and so do two entries that would write the same file. Without it the
+names stay `<serviceName>_<path>_<METHOD>.yaml` and `<serviceName>_bundle.yaml` (`.proto` for proto).
+A file under an earlier name is left alone.
+
 ## `requires`: the require-set hash
 
 Every require and require bundle sends `requires_hash`, a SHA-256 over the `requires` section
 (Sanshain Service 2.18.0): one line per endpoint of `serviceName`, `apiType` (lower case, `grpc` as
 `proto`, `openapi` when not set), `version`, `method` (upper case for openapi) and `path`, sorted,
-a repeated line once. `outputDirectory` and `format` do not count. Sanshain numbers each new hash
+a repeated line once. `outputDirectory`, `outputFile` and `format` do not count. Sanshain numbers each new hash
 of the Consumer, so the number changes exactly when a pin or an endpoint changes. A service before
 2.18.0 refuses it; the plugin then repeats the call without it and warns once:
 `Sanshain Service before 2.18.0 does not take the require-set hash; requiring without it`.

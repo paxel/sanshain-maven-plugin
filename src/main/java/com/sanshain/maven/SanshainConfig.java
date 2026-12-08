@@ -12,11 +12,13 @@ import org.apache.maven.plugin.MojoFailureException;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -86,7 +88,7 @@ public class SanshainConfig {
             "file", "apiType", "retired", "openApiFile", "asyncApiFile", "protoFile", "combine",
             "branch", "baseVersion", "stability"));
     private static final Set<String> KNOWN_REQUIRE = new HashSet<>(Arrays.asList(
-            "serviceName", "apiType", "version", "format", "outputDirectory", "endpoints",
+            "serviceName", "apiType", "version", "format", "outputDirectory", "outputFile", "endpoints",
             "branch", "timeout"));
     private static final Set<String> KNOWN_ENDPOINT = new HashSet<>(Arrays.asList(
             "method", "path"));
@@ -330,6 +332,7 @@ public class SanshainConfig {
                 if (req.getApiType() != null && !API_TYPES.contains(req.getApiType().toLowerCase(java.util.Locale.ROOT))) {
                     errors.add(label + ": Unsupported apiType: " + req.getApiType() + " — use openapi, asyncapi or proto (grpc means proto)");
                 }
+                validateOutputFile(req, label, errors);
                 if (req.getFormat() != null) {
                     if (!"openapi".equals(req.getFormat())) {
                         errors.add(label + ": format '" + req.getFormat() + "' is not supported — the only "
@@ -341,6 +344,73 @@ public class SanshainConfig {
                     }
                 }
             }
+            collectOutputCollisions(errors);
+        }
+    }
+
+    /** Refuses an {@code outputFile} that is not a plain file name inside {@code outputDirectory}. */
+    private static void validateOutputFile(RequireConfig req, String label, List<String> errors) {
+        String outputFile = req.getOutputFile();
+        if (outputFile == null) {
+            return;
+        }
+        if (outputFile.trim().isEmpty()) {
+            errors.add(label + ": 'outputFile' is empty — give the file name the require writes, or remove it");
+        } else if (outputFile.contains("/") || outputFile.contains("\\")) {
+            errors.add(label + ": 'outputFile' '" + outputFile + "' is not a plain file name — it may not contain "
+                    + "'/' or '\\'; set the directory with outputDirectory");
+        } else if (outputFile.equals(".") || outputFile.equals("..")) {
+            errors.add(label + ": 'outputFile' '" + outputFile + "' is not a file name — give the file name the require writes");
+        }
+    }
+
+    private static boolean isPlainFileName(String name) {
+        return !name.trim().isEmpty() && !name.contains("/") && !name.contains("\\")
+                && !name.equals(".") && !name.equals("..");
+    }
+
+    /**
+     * Refuses two {@code requires} entries that write the same file: the same resolved
+     * {@code outputDirectory} (or both the default one) and the same file name, from
+     * {@code outputFile} or the computed name. An entry without endpoints writes nothing, and one
+     * whose {@code outputFile} or {@code outputDirectory} is invalid is named by its own error.
+     */
+    private void collectOutputCollisions(List<String> errors) {
+        Map<List<String>, String> written = new HashMap<>();
+        for (int i = 0; i < requires.size(); i++) {
+            RequireConfig req = requires.get(i);
+            if (req == null || req.getEndpoints() == null || req.getEndpoints().isEmpty()) {
+                continue;
+            }
+            String fileName = req.getOutputFileName();
+            String directory = outputDirectoryKey(req.getOutputDirectory());
+            if (fileName == null || directory == null || (req.getOutputFile() != null && !isPlainFileName(fileName))) {
+                continue;
+            }
+            String label = "requires[" + i + "]" + (req.getServiceName() != null ? " (" + req.getServiceName() + ")" : "");
+            String earlier = written.putIfAbsent(Arrays.asList(directory, fileName), label);
+            if (earlier != null) {
+                errors.add(label + ": writes " + fileName + " into the same outputDirectory as " + earlier
+                        + " — give one of them its own outputFile or outputDirectory");
+            }
+        }
+    }
+
+    /**
+     * The {@code outputDirectory} of a requires entry as the collision check compares it: resolved
+     * like the require resolves it and normalized; the empty string for the default directory,
+     * which lies under the build's {@code target} and is only known to the goal.
+     *
+     * @return the key, or null when the path cannot be resolved (the goal names that)
+     */
+    private String outputDirectoryKey(String outputDirectory) {
+        if (outputDirectory == null) {
+            return "";
+        }
+        try {
+            return resolvePath(outputDirectory).toPath().toAbsolutePath().normalize().toString();
+        } catch (InvalidPathException e) {
+            return null;
         }
     }
 
@@ -866,6 +936,7 @@ public class SanshainConfig {
         private String version;
         private String format;
         private String outputDirectory;
+        private String outputFile;
         private List<EndpointConfig> endpoints;
 
         // Legacy 1.x fields — parse targets for named validation errors only.
@@ -959,6 +1030,46 @@ public class SanshainConfig {
          * @param outputDirectory the directory to save the downloaded snippets
          */
         public void setOutputDirectory(String outputDirectory) { this.outputDirectory = outputDirectory; }
+
+        /**
+         * Gets the name of the file the require writes inside the output directory, as written.
+         * @return the file name, or null for the computed one
+         */
+        public String getOutputFile() { return outputFile; }
+
+        /**
+         * Sets the name of the file the require writes inside the output directory: the complete
+         * name with its extension, used as written.
+         * @param outputFile the file name, or null for the computed one
+         */
+        public void setOutputFile(String outputFile) { this.outputFile = outputFile; }
+
+        /**
+         * The name of the file the require writes inside the output directory: {@code outputFile}
+         * when set; otherwise {@code <serviceName>_bundle} for two or more endpoints and
+         * {@code <serviceName>_<path>_<method>} for one, with {@code .proto} for proto and
+         * {@code .yaml} for the other types.
+         * @return the file name, or null when there is no endpoint to name it after
+         */
+        @JsonIgnore
+        public String getOutputFileName() {
+            if (outputFile != null) {
+                return outputFile;
+            }
+            if (endpoints == null || endpoints.isEmpty()) {
+                return null;
+            }
+            String extension = getCanonicalApiType().equals("proto") ? "proto" : "yaml";
+            if (endpoints.size() >= 2) {
+                return serviceName + "_bundle." + extension;
+            }
+            EndpointConfig endpoint = endpoints.get(0);
+            if (endpoint == null || endpoint.getPath() == null) {
+                return null;
+            }
+            return serviceName + "_" + endpoint.getPath().replace("/", "_").replaceFirst("^_", "") + "_"
+                    + endpoint.getMethod() + "." + extension;
+        }
 
         /**
          * Gets the list of endpoints to download.

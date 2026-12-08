@@ -894,6 +894,72 @@ public class RequireMojoTest {
         wireMock.verify(0, postRequestedFor(urlEqualTo("/require-bundle")).withHeader("If-None-Match", equalTo("\"b1\"")));
     }
 
+    @Test
+    public void testOutputFileNamesTheFileOfASingleRequireAndABundle() throws Exception {
+        wireMock.stubFor(get(urlPathEqualTo("/require"))
+                .willReturn(aResponse().withStatus(200).withBody("single: 1")));
+        wireMock.stubFor(post(urlEqualTo("/require-bundle"))
+                .willReturn(aResponse().withStatus(200).withBody("bundle: 1")));
+
+        createMojo(ONE_ENDPOINT.replace("    endpoints:", "    outputFile: users.yaml\n    endpoints:")).execute();
+        createMojo(TWO_ENDPOINTS.replace("    endpoints:", "    outputFile: users-api.yml\n    endpoints:")).execute();
+
+        assertEquals("single: 1", Files.readString(tempDir.resolve("output/users.yaml")));
+        assertEquals("bundle: 1", Files.readString(tempDir.resolve("output/users-api.yml")));
+        assertFalse(Files.exists(tempDir.resolve("output/user-service_api_v1_users_GET.yaml")));
+        assertFalse(Files.exists(tempDir.resolve("output/user-service_bundle.yaml")));
+    }
+
+    @Test
+    public void testAddingAnEndpointKeepsTheNamedFile() throws Exception {
+        wireMock.stubFor(get(urlPathEqualTo("/require"))
+                .willReturn(aResponse().withStatus(200).withBody("single: 1")));
+        wireMock.stubFor(post(urlEqualTo("/require-bundle"))
+                .willReturn(aResponse().withStatus(200).withBody("bundle: 1")));
+        String named = "    outputFile: users.yaml\n    endpoints:";
+
+        createMojo(ONE_ENDPOINT.replace("    endpoints:", named)).execute();
+        assertEquals("single: 1", Files.readString(tempDir.resolve("output/users.yaml")));
+        createMojo(TWO_ENDPOINTS.replace("    endpoints:", named)).execute();
+        assertEquals("bundle: 1", Files.readString(tempDir.resolve("output/users.yaml")));
+    }
+
+    @Test
+    public void testRenamedOutputFileIsFetchedWithoutIfNoneMatchAndTheOldFileStays() throws Exception {
+        wireMock.stubFor(get(urlPathEqualTo("/require")).withHeader("If-None-Match", absent())
+                .willReturn(aResponse().withStatus(200).withHeader("ETag", "\"e1\"").withBody("openapi: 3.0.0")));
+        wireMock.stubFor(get(urlPathEqualTo("/require")).withHeader("If-None-Match", equalTo("\"e1\""))
+                .willReturn(aResponse().withStatus(304).withHeader("ETag", "\"e1\"")));
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).withHeader("If-None-Match", absent())
+                .willReturn(aResponse().withStatus(200).withHeader("ETag", "\"b1\"").withBody("bundle: 1")));
+        wireMock.stubFor(post(urlEqualTo("/require-bundle")).withHeader("If-None-Match", equalTo("\"b1\""))
+                .willReturn(aResponse().withStatus(304).withHeader("ETag", "\"b1\"")));
+
+        createMojo(ONE_ENDPOINT).execute();
+        createMojo(TWO_ENDPOINTS).execute();
+        createMojo(ONE_ENDPOINT.replace("    endpoints:", "    outputFile: users.yaml\n    endpoints:")).execute();
+        createMojo(TWO_ENDPOINTS.replace("    endpoints:", "    outputFile: bundle.yaml\n    endpoints:")).execute();
+
+        assertEquals("openapi: 3.0.0", Files.readString(tempDir.resolve("output/users.yaml")));
+        assertEquals("bundle: 1", Files.readString(tempDir.resolve("output/bundle.yaml")));
+        assertTrue(Files.exists(tempDir.resolve("output/user-service_api_v1_users_GET.yaml")));
+        assertTrue(Files.exists(tempDir.resolve("output/user-service_bundle.yaml")));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/require")).withHeader("If-None-Match", equalTo("\"e1\"")));
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/require-bundle")).withHeader("If-None-Match", equalTo("\"b1\"")));
+    }
+
+    @Test
+    public void testTwoRequiresWritingTheSameFileAreRefusedBeforeAnyCall() throws Exception {
+        String yaml = ONE_ENDPOINT + ONE_ENDPOINT.substring(ONE_ENDPOINT.indexOf("  - serviceName"))
+                .replace("user-service", "order-service")
+                .replace("    endpoints:", "    outputFile: user-service_api_v1_users_GET.yaml\n    endpoints:");
+
+        MojoExecutionException ex = assertThrows(MojoExecutionException.class, createMojo(yaml)::execute);
+        assertTrue(ex.getMessage().contains("requires[1] (order-service): writes user-service_api_v1_users_GET.yaml "
+                + "into the same outputDirectory as requires[0] (user-service)"), ex.getMessage());
+        assertTrue(wireMock.getAllServeEvents().isEmpty());
+    }
+
     private static String asyncYaml(String format, String extraEndpoint) {
         return "serviceName: test-client\n" +
                 "requires:\n" +

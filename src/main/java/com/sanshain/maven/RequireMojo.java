@@ -246,8 +246,7 @@ public class RequireMojo extends AbstractMojo {
         String reqServiceName = req.getServiceName();
         getLog().info("Requiring bundle: " + reqServiceName + "@" + version + " (" + req.getEndpoints().size() + " endpoints)");
 
-        String fileName = reqServiceName + "_bundle." + ("proto".equalsIgnoreCase(apiType) ? "proto" : "yaml");
-        Path outputFile = outputDirectory.toPath().resolve(fileName);
+        Path outputFile = outputDirectory.toPath().resolve(req.getOutputFileName());
         String cacheKey = SanshainCache.requireBundleKey(reqServiceName, version, req.getFormat(), outputKey(outputDirectory));
         String cachedEtag = cachedEtag(cache, cacheKey, outputFile);
 
@@ -276,8 +275,7 @@ public class RequireMojo extends AbstractMojo {
 
         getLog().info("Requiring: " + reqServiceName + "@" + version + " " + method + " " + path);
 
-        String fileName = reqServiceName + "_" + path.replace("/", "_").replaceFirst("^_", "") + "_" + method + "." + ("proto".equalsIgnoreCase(apiType) ? "proto" : "yaml");
-        Path outputFile = outputDirectory.toPath().resolve(fileName);
+        Path outputFile = outputDirectory.toPath().resolve(req.getOutputFileName());
         String cacheKey = SanshainCache.requireKey(reqServiceName, version, method, path, req.getFormat(), outputKey(outputDirectory));
         String cachedEtag = cachedEtag(cache, cacheKey, outputFile);
 
