@@ -192,6 +192,52 @@ public class CompatibilityMojoTest {
     }
 
     @Test
+    public void bestEffortTurnsARefusalIntoAWarning() throws Exception {
+        spec("openapi.yaml", "openapi: 3.0.0\n");
+        answer("openapi", CompatibilityReportTest.REFUSED_REPORT);
+        CompatibilityMojo mojo = mojo("provides:\n  - file: openapi.yaml\n");
+        setField(mojo, "bestEffort", true);
+
+        mojo.execute();
+
+        verify(log).warn("Sanshain would refuse openapi.yaml; see the compatibility report above. (best effort)");
+        verify(log).error(eq("field_removed GET /pets 200 $.name: the response no longer has name"));
+    }
+
+    @Test
+    public void bestEffortFromSanshainYamlGoesOnAfterAFailedSpec() throws Exception {
+        spec("b.yaml", "openapi: 3.0.0\n");
+        answer("openapi", CompatibilityReportTest.ACCEPTED_REPORT);
+
+        mojo("bestEffort: true\nprovides:\n  - file: gone.yaml\n  - file: b.yaml\n").execute();
+
+        verify(log).warn(contains("Sanshain goal failed (best effort): Specification file does not exist"));
+        wireMock.verify(1, postRequestedFor(urlEqualTo("/compatibility-report")));
+    }
+
+    @Test
+    public void bestEffortSoftensAFailedCall() throws Exception {
+        spec("a.yaml", "openapi: 3.0.0\n");
+        wireMock.stubFor(post(urlEqualTo("/compatibility-report")).willReturn(aResponse().withStatus(500)));
+        CompatibilityMojo mojo = mojo("provides:\n  - file: a.yaml\n");
+        setField(mojo, "bestEffort", true);
+
+        mojo.execute();
+
+        verify(log).warn(contains("Sanshain goal failed (best effort): Compatibility report failed (500)"));
+    }
+
+    @Test
+    public void bestEffortSkipsWithNothingToCheck() throws Exception {
+        CompatibilityMojo mojo = mojo("");
+        setField(mojo, "bestEffort", true);
+
+        mojo.execute();
+
+        verify(log).warn(contains("Sanshain goal skipped (best effort): No specification files found to check"));
+    }
+
+    @Test
     public void nothingToCheckFails() throws Exception {
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () -> mojo("").execute());
 

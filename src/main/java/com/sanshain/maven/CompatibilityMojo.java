@@ -66,6 +66,14 @@ public class CompatibilityMojo extends AbstractMojo {
     @Parameter(property = "sanshain.service.name")
     private String serviceName;
 
+    /**
+     * Best effort, as for a provide: a refused spec, a failed call or a missing file is a warning
+     * and the build stays green. Unset, {@code SANSHAIN_BEST_EFFORT} decides, then
+     * {@code bestEffort} in sanshain.yaml.
+     */
+    @Parameter(property = "sanshain.bestEffort")
+    private Boolean bestEffort;
+
     /** The stability to check against, as for a provide: true checks as {@code ga}. */
     @Parameter(property = "sanshain.ga")
     private Boolean ga;
@@ -107,16 +115,18 @@ public class CompatibilityMojo extends AbstractMojo {
             return;
         }
         SanshainMojoDelegate delegate = new SanshainMojoDelegate(getLog(), settings, serverId, strict);
-        Optional<SanshainConfig> loaded = delegate.loadConfig(configFile, false);
+        Optional<SanshainConfig> loaded = delegate.loadConfig(configFile, bestEffort);
         if (loaded.isEmpty()) {
             return;
         }
         SanshainConfig config = loaded.get();
+        boolean resolvedBestEffort = delegate.resolveBestEffort(bestEffort, config);
         String url = delegate.resolveUrl(sanshainUrl, config);
         String resolvedToken = delegate.resolveToken(token);
         String producer = delegate.resolveServiceName(serviceName, config);
         if (producer == null) {
-            throw new MojoExecutionException("serviceName is required (either in pom.xml or sanshain.yaml)");
+            stop("serviceName is required (either in pom.xml or sanshain.yaml)", resolvedBestEffort);
+            return;
         }
         String stability = delegate.resolveStability(ga, delegate.resolveStream(trunk, tag), config);
         boolean defaultCombine = delegate.resolveCombine(combine, config);
@@ -127,21 +137,24 @@ public class CompatibilityMojo extends AbstractMojo {
             return;
         }
         if (specs.isEmpty()) {
-            throw new MojoExecutionException("No specification files found to check. Configure provide in sanshain.yaml.");
+            stop("No specification files found to check. Configure provide in sanshain.yaml.", resolvedBestEffort);
+            return;
         }
 
         SanshainHttpClient client = new SanshainHttpClient(getLog(), delegate.resolveInsecure(insecure, config));
         List<String> refused = new ArrayList<>();
         for (Spec spec : specs) {
-            String type = canonicalType(spec.apiType);
-            String content = read(spec);
-            getLog().info("Checking " + spec.file.getName() + ": " + producer + " (" + type + ", stability: " + stability + ")");
             CompatibilityReport report;
             try {
+                String type = canonicalType(spec.apiType);
+                String content = read(spec);
+                getLog().info("Checking " + spec.file.getName() + ": " + producer + " (" + type + ", stability: "
+                        + stability + ")");
                 report = delegate.checked(client, () -> client.postCompatibilityReport(url, resolvedToken,
                         producer, type, content, stability));
-            } catch (IOException e) {
-                throw new MojoExecutionException(e.getMessage(), e);
+            } catch (IOException | MojoExecutionException | RuntimeException e) {
+                delegate.handleException(e, resolvedBestEffort);
+                continue;
             }
             if (report == null) {
                 getLog().warn(SanshainHttpClient.noCompatibilityReport(url));
@@ -159,9 +172,23 @@ public class CompatibilityMojo extends AbstractMojo {
             }
         }
         if (!refused.isEmpty()) {
-            throw new MojoFailureException("Sanshain would refuse " + String.join(", ", refused)
-                    + "; see the compatibility report above.");
+            String message = "Sanshain would refuse " + String.join(", ", refused)
+                    + "; see the compatibility report above.";
+            if (resolvedBestEffort) {
+                getLog().warn(message + " (best effort)");
+                return;
+            }
+            throw new MojoFailureException(message);
         }
+    }
+
+    /** Stops the goal: a warning under best effort, else the failure. */
+    private void stop(String message, boolean bestEffort) throws MojoExecutionException {
+        if (bestEffort) {
+            getLog().warn("Sanshain goal skipped (best effort): " + message);
+            return;
+        }
+        throw new MojoExecutionException(message);
     }
 
     /** The specs a provide would send, in the order it sends them; retired entries send none. */
