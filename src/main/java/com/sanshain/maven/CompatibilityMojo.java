@@ -160,7 +160,7 @@ public class CompatibilityMojo extends AbstractMojo {
                 getLog().warn(SanshainHttpClient.noCompatibilityReport(url));
                 return;
             }
-            for (String line : report.lines()) {
+            for (String line : report.lines(spec.file.getName())) {
                 if (report.isAccepted()) {
                     getLog().info(line);
                 } else {

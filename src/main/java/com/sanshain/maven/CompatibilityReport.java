@@ -70,29 +70,27 @@ public class CompatibilityReport {
     public List<Proposal> getProposals() { return proposals == null ? Collections.emptyList() : proposals; }
 
     /**
-     * The report as build log lines: a header naming the spec and the verdict, the explanation,
-     * each break as {@code <kind> <location>: <message>}, then each proposal's text and its YAML
-     * as the service sent them.
+     * The report as build log lines: a header naming the spec and the verdict, then the
+     * comparison with the baseline when there is one, the explanation, each break as
+     * {@code <kind> <location>: <message>}, then each proposal's text and its YAML as the service
+     * sent them.
      *
+     * @param file the name of the spec file the report is about
      * @return the lines, in order
      */
-    public List<String> lines() {
+    public List<String> lines(String file) {
         List<String> lines = new ArrayList<>();
         StringBuilder header = new StringBuilder("Compatibility of ")
                 .append(text(producerName)).append(' ').append(text(version))
-                .append(" (").append(text(stability)).append(")");
-        if (apiType != null) {
-            header.append(", ").append(clean(apiType));
-        }
-        header.append(baseline == null ? ", no baseline" : ", against " + baseline.describe());
-        header.append(": ").append(accepted ? "accepted" : "refused");
+                .append(" (").append(text(apiType)).append(", ").append(text(stability)).append(") from ")
+                .append(text(file)).append(": ").append(accepted ? "accepted" : "refused");
         if (rule != null) {
             header.append(" (").append(clean(rule)).append(')');
         }
-        if (impact != null) {
-            header.append(", impact ").append(clean(impact));
-        }
         lines.add(header.toString());
+        if (baseline != null) {
+            lines.add("Compared with " + baseline.describe() + (impact == null ? "" : ", impact " + clean(impact)));
+        }
         if (message != null) {
             addText(lines, message);
         }

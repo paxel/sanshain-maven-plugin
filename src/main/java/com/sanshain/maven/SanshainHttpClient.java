@@ -219,7 +219,7 @@ public class SanshainHttpClient {
                 sendOrigin = false;
             } catch (ProvideRejected e) {
                 if (e.explainedByReport()) {
-                    printReportAfterRefusal(baseUrl, token, producerName, apiType, content, stability);
+                    printReportAfterRefusal(baseUrl, token, producerName, apiType, content, stability, specFile);
                 }
                 throw e;
             }
@@ -251,7 +251,7 @@ public class SanshainHttpClient {
      * report that cannot be had is a warning, never the build's failure in its place.
      */
     private void printReportAfterRefusal(String baseUrl, String token, String producerName, String apiType,
-                                         String content, String stability) {
+                                         String content, String stability, String specFile) {
         try {
             CompatibilityReport report = postCompatibilityReport(baseUrl, token, producerName, apiType,
                     content, stability);
@@ -259,11 +259,11 @@ public class SanshainHttpClient {
                 log.warn(noCompatibilityReport(baseUrl));
                 return;
             }
-            for (String line : report.lines()) {
+            for (String line : report.lines(specFile)) {
                 log.error(line);
             }
         } catch (MojoExecutionException | RuntimeException e) {
-            log.warn("Could not get the compatibility report: " + e.getMessage());
+            log.warn("No compatibility report: " + e.getMessage());
         }
     }
 

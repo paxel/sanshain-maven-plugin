@@ -69,12 +69,13 @@ public class CompatibilityReportTest {
     public void linesPrintExplanationBreaksAndProposals() throws Exception {
         CompatibilityReport report = new ObjectMapper().readValue(REFUSED_REPORT, CompatibilityReport.class);
 
-        List<String> lines = report.lines();
+        List<String> lines = report.lines("openapi.yaml");
 
         assertFalse(report.isAccepted());
         assertEquals("breaking_without_major", report.getRule());
-        assertEquals("Compatibility of my-service 1.1.0 (ga), openapi, against 1.0.0 (ga): refused "
-                + "(breaking_without_major), impact major", lines.get(0));
+        assertEquals("Compatibility of my-service 1.1.0 (openapi, ga) from openapi.yaml: refused "
+                + "(breaking_without_major)", lines.get(0));
+        assertEquals("Compared with 1.0.0 (ga), impact major", lines.get(1));
         int explanation = lines.indexOf("1.1.0 breaks 1.0.0; a break needs a new major.");
         int breakLine = lines.indexOf("field_removed GET /pets 200 $.name: the response no longer has name");
         int proposal = lines.indexOf("Keep GET /pets and add GET /v2/pets.");
@@ -91,8 +92,18 @@ public class CompatibilityReportTest {
         assertNull(report.getRule());
         assertTrue(report.getBreaks().isEmpty());
         assertTrue(report.getProposals().isEmpty());
-        assertEquals(List.of("Compatibility of my-service 1.0.1 (snapshot), openapi, no baseline: accepted",
-                "No baseline: the first version is accepted."), report.lines());
+        assertEquals(List.of("Compatibility of my-service 1.0.1 (openapi, snapshot) from api.yaml: accepted",
+                "No baseline: the first version is accepted."), report.lines("api.yaml"));
+    }
+
+    @Test
+    public void comparisonLeavesOutAnAbsentImpact() throws Exception {
+        CompatibilityReport report = new ObjectMapper().readValue("{\"producername\":\"p\",\"api_type\":\"proto\","
+                + "\"version\":\"1.0.1\",\"stability\":\"snapshot\",\"accepted\":true,"
+                + "\"baseline\":{\"version\":\"1.0.0\",\"stability\":\"ga\"}}", CompatibilityReport.class);
+
+        assertEquals(List.of("Compatibility of p 1.0.1 (proto, snapshot) from a.proto: accepted",
+                "Compared with 1.0.0 (ga)"), report.lines("a.proto"));
     }
 
     @Test
@@ -100,9 +111,9 @@ public class CompatibilityReportTest {
         CompatibilityReport report = new ObjectMapper().readValue("{\"accepted\":false,"
                 + "\"breaks\":[{\"kind\":\"k\\u001b[2J\",\"message\":\"m\"}]}", CompatibilityReport.class);
 
-        List<String> lines = report.lines();
+        List<String> lines = report.lines(null);
 
-        assertEquals("Compatibility of ? ? (?), no baseline: refused", lines.get(0));
+        assertEquals("Compatibility of ? ? (?, ?) from ?: refused", lines.get(0));
         assertEquals("k?[2J ?: m", lines.get(1));
     }
 
@@ -113,8 +124,8 @@ public class CompatibilityReportTest {
                 + "\"proposals\":[null,{\"text\":\"Prüfen\",\"yaml\":\"description: \\\"Café\\\"\\tx\"}]}",
                 CompatibilityReport.class);
 
-        assertEquals(List.of("Compatibility of ? ? (?), no baseline: refused", "Größe — entfernt", "Prüfen",
-                "description: \"Café\"\tx"), report.lines());
+        assertEquals(List.of("Compatibility of ? ? (?, ?) from x.yaml: refused", "Größe — entfernt", "Prüfen",
+                "description: \"Café\"\tx"), report.lines("x.yaml"));
     }
 
     @Test
@@ -126,7 +137,7 @@ public class CompatibilityReportTest {
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, this::provide);
 
         assertTrue(ex.getMessage().startsWith("Provide rejected (409)"), ex.getMessage());
-        verify(log).warn(contains("Could not get the compatibility report"));
+        verify(log).warn(contains("No compatibility report: "));
     }
 
     @Test
@@ -145,6 +156,9 @@ public class CompatibilityReportTest {
                         + "\"content\":\"openapi: 3.0.0\\ninfo: {}\",\"stability\":\"ga\"}")));
         InOrder order = Mockito.inOrder(log);
         order.verify(log).error(contains("Provide rejected by the version rules (409)"));
+        order.verify(log).error(eq("Compatibility of my-service 1.1.0 (openapi, ga) from openapi.yaml: refused "
+                + "(breaking_without_major)"));
+        order.verify(log).error(eq("Compared with 1.0.0 (ga), impact major"));
         order.verify(log).error(eq("1.1.0 breaks 1.0.0; a break needs a new major."));
         order.verify(log).error(eq("field_removed GET /pets 200 $.name: the response no longer has name"));
         order.verify(log).error(eq("Keep GET /pets and add GET /v2/pets."));
@@ -195,7 +209,7 @@ public class CompatibilityReportTest {
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, this::provide);
 
         assertTrue(ex.getMessage().startsWith("Provide rejected (409)"), ex.getMessage());
-        verify(log).warn(contains("Could not get the compatibility report: Compatibility report failed (500): boom"));
+        verify(log).warn("No compatibility report: Compatibility report failed (500): boom");
         verify(log, never()).warn(contains("has no compatibility report"));
     }
 

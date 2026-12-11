@@ -46,7 +46,7 @@ class ResponseFuzzTest {
         SanshainHttpClient.isOpenApiDocument(body);
         // The compatibility report the client prints after a refused provide.
         try {
-            assertTrue(MAPPER.readValue(body, CompatibilityReport.class).lines().size() > 0);
+            assertTrue(MAPPER.readValue(body, CompatibilityReport.class).lines("openapi.yaml").size() > 0);
         } catch (com.fasterxml.jackson.core.JsonProcessingException notAReport) {
             // The client warns and goes on.
         }

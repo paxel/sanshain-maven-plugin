@@ -111,6 +111,9 @@ public class CompatibilityMojoTest {
         wireMock.verify(2, postRequestedFor(urlEqualTo("/compatibility-report"))
                 .withRequestBody(matchingJsonPath("$.stability", equalTo("ga"))));
         verify(log).error(eq("field_removed GET /pets 200 $.name: the response no longer has name"));
+        verify(log).error(eq("Compatibility of my-service 1.1.0 (openapi, ga) from openapi.yaml: refused "
+                + "(breaking_without_major)"));
+        verify(log).info(eq("Compatibility of my-service 1.0.1 (openapi, snapshot) from events.yaml: accepted"));
         verify(log).info(eq("No baseline: the first version is accepted."));
     }
 
