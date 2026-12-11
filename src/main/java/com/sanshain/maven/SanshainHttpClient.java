@@ -217,7 +217,131 @@ public class SanshainHttpClient {
             } catch (OriginNotSupported e) {
                 log.warn("Sanshain Service before 2.9.0 does not take the build's origin; providing without it");
                 sendOrigin = false;
+            } catch (ProvideRejected e) {
+                if (e.explainedByReport()) {
+                    printReportAfterRefusal(baseUrl, token, producerName, apiType, content, stability);
+                }
+                throw e;
             }
+        }
+    }
+
+    /**
+     * A provide refused by the version rules (409), with the rule the service named, or null when
+     * the service predates 2.22.0 and names none.
+     */
+    static final class ProvideRejected extends MojoExecutionException {
+        private static final long serialVersionUID = 1L;
+
+        private final String rule;
+
+        ProvideRejected(String message, String rule) {
+            super(message);
+            this.rule = rule;
+        }
+
+        /** Whether a compatibility report explains the refusal: a break without a major, or a changed GA. */
+        boolean explainedByReport() {
+            return "breaking_without_major".equals(rule) || "immutable_ga".equals(rule);
+        }
+    }
+
+    /**
+     * Prints the compatibility report of a refused provide. The provide fails either way: a
+     * report that cannot be had is a warning, never the build's failure in its place.
+     */
+    private void printReportAfterRefusal(String baseUrl, String token, String producerName, String apiType,
+                                         String content, String stability) {
+        try {
+            CompatibilityReport report = postCompatibilityReport(baseUrl, token, producerName, apiType,
+                    content, stability);
+            if (report == null) {
+                log.warn(noCompatibilityReport(baseUrl));
+                return;
+            }
+            for (String line : report.lines()) {
+                log.error(line);
+            }
+        } catch (MojoExecutionException e) {
+            log.warn("Could not get the compatibility report: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The warning for a service that has no compatibility report.
+     *
+     * @param baseUrl the base URL of the Sanshain service
+     * @return the warning line
+     */
+    static String noCompatibilityReport(String baseUrl) {
+        return "Sanshain " + baseUrl + " has no compatibility report (needs 2.22.0)";
+    }
+
+    /**
+     * Asks the service whether a spec would be accepted, and what breaks if not (Sanshain Service
+     * 2.22.0). Stores nothing; any token works, a read-only one too.
+     *
+     * @param baseUrl      the base URL of the Sanshain service
+     * @param token        the authentication token (optional)
+     * @param producerName the name of the Producer of the spec
+     * @param apiType      the type of API (openapi, asyncapi, proto)
+     * @param content      the full specification content
+     * @param stability    the declared stability ({@code snapshot} or {@code ga})
+     * @return the report, or null when the service has no compatibility report (404)
+     * @throws MojoExecutionException if the request fails or the spec is unreadable
+     */
+    public CompatibilityReport postCompatibilityReport(String baseUrl, String token, String producerName,
+                                                       String apiType, String content, String stability)
+            throws MojoExecutionException {
+        Map<String, String> request = new java.util.LinkedHashMap<>();
+        request.put("producername", producerName);
+        request.put("api_type", apiType);
+        request.put("content", normalizeLineEndings(content));
+        request.put("stability", stability);
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(request);
+        } catch (JsonProcessingException e) {
+            throw new MojoExecutionException("Failed to build JSON for /compatibility-report", e);
+        }
+        String url = baseUrl + "/compatibility-report";
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .timeout(REQUEST_TIMEOUT)
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        if (token != null && !token.isEmpty()) {
+            requestBuilder.header("Authorization", "Bearer " + token);
+        }
+        log.debug("POST " + url);
+        try {
+            HttpResponse<byte[]> response = httpClient.send(requestBuilder.build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            collectWarnings(response);
+            int status = response.statusCode();
+            String responseBody = extractResponseBody(response);
+            log.debug("Response status: " + status);
+            if (status == 404) {
+                return null;
+            }
+            if (status == 400) {
+                throw new MojoExecutionException("Compatibility report refused (400), the spec is unreadable: "
+                        + sanitize(responseBody));
+            }
+            if (status != 200) {
+                throw new MojoExecutionException("Compatibility report failed (" + status + "): "
+                        + sanitize(responseBody));
+            }
+            try {
+                return objectMapper.readValue(responseBody, CompatibilityReport.class);
+            } catch (JsonProcessingException e) {
+                throw new MojoExecutionException("Could not read the compatibility report: " + sanitize(responseBody), e);
+            }
+        } catch (IOException e) {
+            throw new MojoExecutionException("Failed to connect to Sanshain service at " + url, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MojoExecutionException("Request interrupted", e);
         }
     }
 
@@ -776,7 +900,7 @@ public class SanshainHttpClient {
                     log.error(remedy);
                     message += " " + remedy;
                 }
-                throw new MojoExecutionException(message);
+                throw new ProvideRejected(message, error.rule);
             } else if (status == 400) {
                 logAngryCat();
                 log.error("Provide failed (400 Bad Request): " + sanitize(responseBody));
@@ -1242,6 +1366,9 @@ public class SanshainHttpClient {
         public String error;
         @JsonProperty("proposed_version")
         public String proposedVersion;
+        /** The version rule behind a 409 (Sanshain Service 2.22.0); absent on older services. */
+        @JsonProperty("rule")
+        public String rule;
 
         String message(String rawBody) {
             return error != null ? error : rawBody;
