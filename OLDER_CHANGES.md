@@ -3,6 +3,14 @@
 This file contains historical changelog entries for the Sanshain Maven Plugin.
 For recent changes, see [CHANGELOG.md](CHANGELOG.md).
 
+## [2.8.0] - 2026-12-08
+
+### Added
+- A `requires` entry's `outputFile` names the file the require writes inside `outputDirectory`, so adding an endpoint no longer renames it ([sanmvn-1014](https://github.com/paxel/sanshain-maven-plugin/issues/37)).
+
+### Changed
+- Two `requires` entries that write the same file are refused when `sanshain.yaml` is read, naming both; before, the later one overwrote the earlier ([sanmvn-1014](https://github.com/paxel/sanshain-maven-plugin/issues/37)).
+
 ## [2.7.0] - 2026-12-03
 
 ### Added
