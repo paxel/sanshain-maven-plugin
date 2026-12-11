@@ -130,6 +130,8 @@ The strict build, the tests on JDK 11 (`mvn -Pjdk11 verify`), osv-scanner with g
 plugin examples of `README.md` and `docs/corporate-usage.md`. The release workflow checks
 that the tag names the version of `pom.xml`, runs the shared release gate and the strict
 build, and deploys to Maven Central only jars that are byte for byte the attested ones.
+`summer` is merged into the release branch before the tag. A tag on a pull request's head
+needs that pull request green; without a release planned, the pull request is merged back.
 
 ### Security rules
 
