@@ -305,19 +305,8 @@ public class SanshainHttpClient {
             throw new MojoExecutionException("Failed to build JSON for /compatibility-report", e);
         }
         String url = baseUrl + "/compatibility-report";
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", "application/json")
-                .timeout(REQUEST_TIMEOUT)
-                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
-        if (token != null && !token.isEmpty()) {
-            requestBuilder.header("Authorization", "Bearer " + token);
-        }
-        log.debug("POST " + url);
         try {
-            HttpResponse<byte[]> response = httpClient.send(requestBuilder.build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            collectWarnings(response);
+            HttpResponse<byte[]> response = postJson(url, token, json);
             int status = response.statusCode();
             String responseBody = extractResponseBody(response);
             log.debug("Response status: " + status);
@@ -431,19 +420,8 @@ public class SanshainHttpClient {
             throw new MojoExecutionException("Failed to build JSON for /upgrade-plan", e);
         }
         String url = baseUrl + "/upgrade-plan";
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", "application/json")
-                .timeout(REQUEST_TIMEOUT)
-                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
-        if (token != null && !token.isEmpty()) {
-            requestBuilder.header("Authorization", "Bearer " + token);
-        }
-        log.debug("POST " + url);
         try {
-            HttpResponse<byte[]> response = httpClient.send(requestBuilder.build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            collectWarnings(response);
+            HttpResponse<byte[]> response = postJson(url, token, json);
             int status = response.statusCode();
             String responseBody = extractResponseBody(response);
             if (status == 404) {
@@ -463,6 +441,33 @@ public class SanshainHttpClient {
             Thread.currentThread().interrupt();
             throw new MojoExecutionException("Request interrupted", e);
         }
+    }
+
+    /**
+     * Sends an uncompressed JSON body by POST and collects the response's warnings.
+     *
+     * @param url   the full URL
+     * @param token the authentication token (optional)
+     * @param json  the request body
+     * @return the response
+     * @throws IOException          if the service cannot be reached
+     * @throws InterruptedException if the call is interrupted
+     */
+    private HttpResponse<byte[]> postJson(String url, String token, String json)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .timeout(REQUEST_TIMEOUT)
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        if (token != null && !token.isEmpty()) {
+            requestBuilder.header("Authorization", "Bearer " + token);
+        }
+        log.debug("POST " + url);
+        HttpResponse<byte[]> response = httpClient.send(requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        collectWarnings(response);
+        return response;
     }
 
     /** A 422 naming {@code tag} on a catalog push: the service predates 2.20.0. */
