@@ -122,6 +122,10 @@ public class CompatibilityMojo extends AbstractMojo {
         boolean defaultCombine = delegate.resolveCombine(combine, config);
 
         List<Spec> specs = specs(config, delegate, defaultCombine);
+        if (specs.isEmpty() && retiresAnything(config)) {
+            getLog().info("Sanshain: every provide of sanshain.yaml is retired; nothing to check.");
+            return;
+        }
         if (specs.isEmpty()) {
             throw new MojoExecutionException("No specification files found to check. Configure provide in sanshain.yaml.");
         }
@@ -187,10 +191,25 @@ public class CompatibilityMojo extends AbstractMojo {
                 specs.add(new Spec(config.resolvePath(p.getProtoFile()), "proto", itemCombine));
             }
         }
-        if (specs.isEmpty() && openApiFile != null && openApiFile.exists()) {
+        if (specs.isEmpty() && !retiresAnything(config) && openApiFile != null && openApiFile.exists()) {
             specs.add(new Spec(openApiFile, "openapi", defaultCombine));
         }
         return specs;
+    }
+
+    /** Whether sanshain.yaml retires a family: a provide counts that as done, without a default spec. */
+    private static boolean retiresAnything(SanshainConfig config) {
+        if (config.getProvide() != null && config.getProvide().isRetired()) {
+            return true;
+        }
+        if (config.getProvides() != null) {
+            for (SanshainConfig.ProvideConfig p : config.getProvides()) {
+                if (p.isRetired()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String canonicalType(String apiType) throws MojoExecutionException {

@@ -262,7 +262,7 @@ public class SanshainHttpClient {
             for (String line : report.lines()) {
                 log.error(line);
             }
-        } catch (MojoExecutionException e) {
+        } catch (MojoExecutionException | RuntimeException e) {
             log.warn("Could not get the compatibility report: " + e.getMessage());
         }
     }

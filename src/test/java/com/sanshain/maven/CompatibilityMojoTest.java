@@ -181,6 +181,17 @@ public class CompatibilityMojoTest {
     }
 
     @Test
+    public void retiredOnlyChecksNothingAndStaysGreen() throws Exception {
+        Files.createDirectories(tempDir.resolve("target"));
+        spec("target/openapi.yaml", "openapi: 3.0.0\n");
+
+        mojo("provides:\n  - apiType: openapi\n    retired: true\n").execute();
+
+        verify(log).info(contains("every provide of sanshain.yaml is retired"));
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/compatibility-report")));
+    }
+
+    @Test
     public void nothingToCheckFails() throws Exception {
         MojoExecutionException ex = assertThrows(MojoExecutionException.class, () -> mojo("").execute());
 

@@ -103,9 +103,15 @@ public class CompatibilityReport {
             addText(lines, explanation);
         }
         for (Break b : getBreaks()) {
+            if (b == null) {
+                continue;
+            }
             lines.add(text(b.kind) + " " + text(b.location) + ": " + text(b.message));
         }
         for (Proposal p : getProposals()) {
+            if (p == null) {
+                continue;
+            }
             if (p.text != null) {
                 addText(lines, p.text);
             }
@@ -126,9 +132,9 @@ public class CompatibilityReport {
         return value == null ? "?" : clean(value);
     }
 
-    /** Replaces what a terminal would act on rather than print. */
+    /** Replaces the control characters a terminal would act on rather than print; a tab stays. */
     private static String clean(String value) {
-        return value.replaceAll("[^\\p{Print}\\t]", "?");
+        return value.replaceAll("[\\p{Cc}&&[^\\t]]", "?");
     }
 
     /** The version a spec is checked against. */

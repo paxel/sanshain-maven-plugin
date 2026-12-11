@@ -107,6 +107,29 @@ public class CompatibilityReportTest {
     }
 
     @Test
+    public void linesKeepTextBeyondAscii() throws Exception {
+        CompatibilityReport report = new ObjectMapper().readValue("{\"accepted\":false,"
+                + "\"explanation\":\"Größe — entfernt\",\"breaks\":[null],"
+                + "\"proposals\":[null,{\"text\":\"Prüfen\",\"yaml\":\"description: \\\"Café\\\"\\tx\"}]}",
+                CompatibilityReport.class);
+
+        assertEquals(List.of("Compatibility of ? ? (?), no baseline: refused", "Größe — entfernt", "Prüfen",
+                "description: \"Café\"\tx"), report.lines());
+    }
+
+    @Test
+    public void malformedReportAfterARefusalIsAWarning() {
+        refuseProvide("breaking_without_major");
+        wireMock.stubFor(post(urlEqualTo("/compatibility-report")).willReturn(aResponse().withStatus(200)
+                .withBody("{\"accepted\":false,\"breaks\":{\"kind\":1}}")));
+
+        MojoExecutionException ex = assertThrows(MojoExecutionException.class, this::provide);
+
+        assertTrue(ex.getMessage().startsWith("Provide rejected (409)"), ex.getMessage());
+        verify(log).warn(contains("Could not get the compatibility report"));
+    }
+
+    @Test
     public void refusedBreakingProvidePrintsTheReportAndStillFails() {
         refuseProvide("breaking_without_major");
         wireMock.stubFor(post(urlEqualTo("/compatibility-report")).willReturn(aResponse().withStatus(200)
