@@ -44,6 +44,12 @@ class ResponseFuzzTest {
         SanshainHttpClient.namesOriginField(body);
         // A require that asked for a format looks into the document it got.
         SanshainHttpClient.isOpenApiDocument(body);
+        // The compatibility report the client prints after a refused provide.
+        try {
+            assertTrue(MAPPER.readValue(body, CompatibilityReport.class).lines("openapi.yaml").size() > 0);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException notAReport) {
+            // The client warns and goes on.
+        }
         if (SanshainHttpClient.pre2Version(body) != null) {
             assertTrue(SanshainHttpClient.isOlderThan240(body), "before 2.0 but not before 2.4.0: " + body);
         }

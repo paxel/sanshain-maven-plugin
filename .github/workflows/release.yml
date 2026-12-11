@@ -3,7 +3,8 @@
 #   version         - the tag names the version pom.xml carries
 #   gate            - paxel/gates release-gate.yml: no open alert or SonarQube Cloud finding
 #                     that is not accepted, no known vulnerability, no licence outside the
-#                     allowlist, and a CHANGELOG section for the version
+#                     allowlist, and a CHANGELOG section for the version; a tag outside summer
+#                     needs its open pull request green, with every check the ruleset requires
 #   build           - the strict build with its tests on the tagged commit, then the plugin
 #                     jar, the sources jar, the javadoc jar and the POM, built once
 #   provenance      - paxel/gates provenance.yml: a CycloneDX SBOM of the source, signed build
@@ -49,10 +50,12 @@ jobs:
 
   gate:
     needs: version
-    uses: paxel/gates/.github/workflows/release-gate.yml@dbf6f6086174ef97fe465d3ffee31bf3985f5b81 # v1.4.1
+    uses: paxel/gates/.github/workflows/release-gate.yml@a013f8be12f5a9be272ab306b5643f3fb2d7604f # v1.6.2
     permissions:
       contents: read
       security-events: read
+      pull-requests: read
+      checks: read
     with:
       version: ${{ needs.version.outputs.version }}
     secrets:
@@ -96,7 +99,7 @@ jobs:
 
   provenance:
     needs: build
-    uses: paxel/gates/.github/workflows/provenance.yml@dbf6f6086174ef97fe465d3ffee31bf3985f5b81 # v1.4.1
+    uses: paxel/gates/.github/workflows/provenance.yml@a013f8be12f5a9be272ab306b5643f3fb2d7604f # v1.6.2
     permissions:
       contents: read
       id-token: write

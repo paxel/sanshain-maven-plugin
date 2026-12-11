@@ -3,8 +3,9 @@ name: CI
 # sanshain-maven-plugin's gates. The standard's part comes from paxel/gates: the OSV gate, the
 # Java gate (Error Prone, SpotBugs, tests, coverage ratchet) and SonarQube Cloud. The job on
 # the oldest supported Java is the repository's own (docs/adr/0001-move-to-gates.md).
-# A branch gets its run through its pull request; a run per push as well would be the same
-# jobs twice, and SonarQube Cloud analyses only the default branch and pull requests.
+# A branch gets its run through its pull request. summer gets one run per merge (the ruleset
+# lets code in only through a pull request): SonarQube Cloud keeps summer's analysis and its
+# badges current from it, and needs the coverage the test jobs measure, so they run with it.
 on:
   push:
     branches: [summer]
@@ -21,11 +22,11 @@ jobs:
   # Known vulnerabilities and licences of every dependency: osv-scanner decided by gates'
   # osv_gate.py. What is accepted stands in osv-scanner.toml.
   vulns:
-    uses: paxel/gates/.github/workflows/vulns.yml@dbf6f6086174ef97fe465d3ffee31bf3985f5b81 # v1.4.1
+    uses: paxel/gates/.github/workflows/vulns.yml@a013f8be12f5a9be272ab306b5643f3fb2d7604f # v1.6.2
 
   # On the JDK .java-version pins.
   java:
-    uses: paxel/gates/.github/workflows/java.yml@dbf6f6086174ef97fe465d3ffee31bf3985f5b81 # v1.4.1
+    uses: paxel/gates/.github/workflows/java.yml@a013f8be12f5a9be272ab306b5643f3fb2d7604f # v1.6.2
 
   # The plugin promises Java 11 (requiredJavaVersion in plugin.xml, PluginDescriptorTest), so
   # the tests run there, not just the compiler's --release 11. Error Prone and SpotBugs cannot
@@ -47,6 +48,6 @@ jobs:
 
   sonar:
     needs: java
-    uses: paxel/gates/.github/workflows/sonar.yml@dbf6f6086174ef97fe465d3ffee31bf3985f5b81 # v1.4.1
+    uses: paxel/gates/.github/workflows/sonar.yml@a013f8be12f5a9be272ab306b5643f3fb2d7604f # v1.6.2
     secrets:
       sonar-token: ${{ secrets.SQ_TOKEN }}
