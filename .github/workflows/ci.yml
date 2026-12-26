@@ -22,11 +22,11 @@ jobs:
   # Known vulnerabilities and licences of every dependency: osv-scanner decided by gates'
   # osv_gate.py. What is accepted stands in osv-scanner.toml.
   vulns:
-    uses: paxel/gates/.github/workflows/vulns.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # gates#108, before v1.8.0
+    uses: paxel/gates/.github/workflows/vulns.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # v1.8.0
 
   # On the JDK .java-version pins.
   java:
-    uses: paxel/gates/.github/workflows/java.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # gates#108, before v1.8.0
+    uses: paxel/gates/.github/workflows/java.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # v1.8.0
 
   # The plugin promises Java 11 (requiredJavaVersion in plugin.xml, PluginDescriptorTest), so
   # the tests run there, not just the compiler's --release 11. Error Prone and SpotBugs cannot
@@ -48,7 +48,7 @@ jobs:
 
   sonar:
     needs: java
-    uses: paxel/gates/.github/workflows/sonar.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # gates#108, before v1.8.0
+    uses: paxel/gates/.github/workflows/sonar.yml@88697f427610f1c7c74d8842666aec8960d4f3fe # v1.8.0
     permissions:
       contents: read
       id-token: write
